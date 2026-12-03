@@ -6,9 +6,10 @@ import BirdCard from './BirdCard'
 import BirdInfo from './BirdInfo'
 
 /**
- * Development tool (only loaded in `npm run dev`, see main.tsx): a small corner button that
- * opens a full-screen overlay listing every bird with its game card and its info card side by
- * side, plus its id and photo source, to check all cards and images in one place.
+ * Development tool:
+ * a small corner button that opens a full-screen overlay listing every bird with its
+ * game card and its info card side by side, plus its id and photo source, to check
+ * all cards and images in one place.
  */
 export default function DevCardGallery() {
   const { t } = useTranslation()
