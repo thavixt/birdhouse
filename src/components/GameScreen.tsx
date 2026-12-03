@@ -6,6 +6,7 @@ import {
   canPlayCard,
   clickBird,
   isFirstTurn,
+  isLocalHuman,
   pickedDeck,
   pickedTray,
   selectedHandIndex,
@@ -63,6 +64,7 @@ export default function GameScreen() {
   const draft = useGameStore((s) => s.draft)
   const tutorial = useGameStore((s) => s.tutorial)
   const toured = useGameStore((s) => s.toured)
+  const online = useGameStore((s) => s.online)
   const { setDraft, inspect, revealHand, finishTour, quit } = useGameStore.getState()
   const { current, viewIdx, handoff, interactive } = useTurnView()
 
@@ -83,7 +85,8 @@ export default function GameScreen() {
           <TutorialTour key={current} name={viewed.name} onDone={() => finishTour(current)} />
         </Suspense>
       )}
-      {!handoff && state.phase === 'playing' && state.players[current].kind === 'bot' && (
+      {/* Bots, and online the players on other devices: "… is thinking" while they move. */}
+      {!handoff && state.phase === 'playing' && !isLocalHuman(state, current, online?.localSeats ?? null) && (
         <BotTurnOverlay name={state.players[current].name} />
       )}
       {handoff && <HandoffOverlay name={viewed.name} onQuit={quit} onReady={revealHand} />}

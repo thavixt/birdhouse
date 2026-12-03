@@ -1,6 +1,7 @@
 # Multiplayer — online play by link
 
-> Status: **steps 1–2 done** (proof of concept, pure core). Next: step 3, the lobby.
+> Status: **steps 1–4 done**: you can host, join (link or code) and play a whole online game.
+> Next: step 5 (resilience: host resume, reconnect on wake, handing a seat to a bot).
 > `AGENTS.md` (Conventions, Players, Project structure) and mark the backlog row done.
 
 ## Goal
@@ -54,22 +55,29 @@ the browser. Nothing runs on a server we own: the game stays a static site (and 
 
 ## User flow
 
-1. **Host:** on the start screen, choose a new mode, **Online with friends**. The line-up shows
-   the host's seat plus open seats. Press **Create invite** → a room is created and the
-   invite link is shown with a **Copy** button (and the Web Share API's share sheet where
-   available).
-2. **Guest:** opens `https://<site>/#join=<roomCode>`. The app skips the normal start screen
-   and shows a **Join game** screen: name field (prefilled with the last name used), **Join**.
-   Status: "Connecting…" → "Waiting for the host to start".
-3. **Lobby (host):** guests appear in open seats as they connect. The host can still switch
-   any open seat to a bot or a local human, remove seats, and kick a guest. **Start** is
-   enabled once every seat is filled (an empty open seat blocks Start; turn it into a bot or
-   remove it).
-4. **Game:** everyone sees the normal game screen. Each device can interact only on its own
-   seats' turns; while someone else acts, a small "Waiting for *name*…" line replaces the
-   prompt (like the bot overlay, but without the cover).
-5. **End:** the score screen shows on every device. Only the host can start a rematch, which
-   keeps the room and the seats.
+1. **Host:** the start screen has a **🌐 Play online** section. **Host an online game** opens a
+   room and shows the lobby, with the host (named after the line-up's first player) and one
+   open seat.
+2. **Invite:** the lobby shows the **code** large (`k3j9x-2m7qa`, **Copy code**) and the
+   **link** (**Copy link**, plus **Share** where the Web Share API exists; the shared text
+   includes the code too).
+3. **Guest, by link:** opening `https://<site>/#join=<code>` shows the **Join** screen: name
+   (prefilled with the last name used, `birdhouse.onlineName`), **Join**.
+4. **Guest, by code:** the installed app (PWA) has no address bar, and a link opens in the
+   browser rather than the app, so the start screen's **Play online** section has a code box.
+   It accepts the code in any case, with or without the dash or spaces, or a whole pasted
+   link (`parseRoomCode`); a **Paste** button reads the clipboard where the browser allows
+   it. **Join** goes to the same Join screen.
+5. **Lobby:** guests appear in open seats as they connect ("Looking for the host…" → "Waiting
+   for the host to start…" on their side). The host can rename its own seats, add a seat for a
+   friend, a bot or another player on this device (hot-seat), remove those, and remove
+   (kick) a guest. **Start** needs every seat taken and at least one guest.
+6. **Game:** everyone sees the normal game screen, each with their own hand. While a bot or a
+   player on another device moves, the "*name* is thinking…" cover shows (the bot overlay).
+   The sidebar's status card shows hosting/online, "Sending your move…", a rejected move's
+   reason, a lost host, and (host) disconnected guests with **Free the seat**.
+7. **End:** the score screen shows on every device. Only the host has **Play again**, which
+   keeps the room and the seats; guests follow into the new game.
 
 ## Architecture
 
@@ -226,20 +234,31 @@ Pure, in `src/game/view.ts` (it only knows `GameState`). It returns a `GameState
 
 ## Store changes
 
-- **`dispatch`**: offline or host → today's behaviour. Guest → send `{ t: 'action', action, move }`
-  and mark the draft as **sending** (Confirm disabled, "Sending…"). The draft resets when the
-  next `state` arrives; a `rejected` message restores it and shows the error.
-- **`turnView`**: `interactive` additionally requires that the acting seat belongs to this
-  device. Other devices' human seats are treated like bots for display (their turn shows a
-  "Waiting for *name*" line).
-- **Hot-seat handoff** (`needsHandoff`) only considers this device's human seats. A guest
-  device never shows the handoff cover; the host's does only with 2+ local humans.
-- **Bot turns** (`App.tsx`) run only when offline or on the host.
-- **Saving:** only the host saves the game (`birdhouse.savedGame`, unchanged format) plus the
-  session (`birdhouse.hostedGame`: room code, seats, `move`). Guests never save a game; their
-  "Continue" is the link.
-- **Leaderboard:** every device records the human winners at game over, as in a local game.
-- **Tutorial:** per device, as today (a guest's switch on the Join screen).
+- **`gameStore.online: OnlineGame | null`**: `{ role, localSeats, send?, leave }`, set by the
+  net store. `localSeats` are the seats this device plays (host: its `host` and `local`
+  seats; guest: its own).
+- **`isLocalHuman` / `viewedPlayer` / `needsHandoff`** (`draft.ts`) take `localSeats`
+  (`null` = every human, a local game). Other devices' humans count like bots: no handoff
+  cover for them, the "is thinking" cover while they move, and `interactive` only on this
+  device's turns.
+- **`dispatch`**: offline or host → as before. Guest → `online.send(action)`; the draft stays
+  until the host's next `state` arrives (`showOnlineGame` resets it), a `rejected` keeps it
+  and the status card shows why.
+- **`showOnlineGame(game, online)`** (guest) puts the host's view on screen and records the
+  winners when it turns to game over; **`endOnline()`** clears an online game without the
+  Quit hook (the host ended it). **`quit`** calls `online.leave()`.
+- **Not saved:** online games are never written to `birdhouse.savedGame` (and
+  `saveWhenLeaving` skips them), so Continue never offers one as a local game. Host resume is
+  step 5.
+- **Bot turns** (`App.tsx`) run only offline or on the host.
+- **Leaderboard:** every device records the human winners at game over.
+- **Tutorial:** off for online games for now.
+- **`netStore`** (`src/store/netStore.ts`): `role`, `roomCode`, `pendingJoin` (from a
+  `#join=` link or a typed code), `connecting` / `failed`, `hostSeats` (host), `guest`
+  (`GuestState`); actions `host`, `join`, `openJoin`, lobby edits, `start`, `leave`.
+  The host session subscribes to the game store and `sync()`s on every game change; a
+  guest's moves arrive through `validateAction` + the store's `dispatch`, like the host's own.
+  `setConnector` lets tests use the memory network instead of Trystero.
 
 ## Disconnects and resuming
 
@@ -254,14 +273,14 @@ Pure, in `src/game/view.ts` (it only knows `GameState`). It returns a `GameState
 
 ## UI and text
 
-- New components: `OnlineLobby` (host: seats, invite link, Start), `JoinScreen` (guest:
-  name, status), `ConnectionBadge` (in the game header: connected / reconnecting / waiting).
-- A fourth mode on the start screen, **Online with friends**, next to Solo / Against the
-  computer / In person with friends.
-- All text in `src/i18n/*.json` under `online.*` (both languages), including every status and
-  refusal reason. The Rules dialog gets a short "Playing online" section.
-- Debug logging: every message sent and received, peer joins/leaves and reconnects go
-  through `gameLog` with an `online ·` prefix.
+- Components: `OnlinePlay` (start screen section: host, code box, Paste), `OnlineLobby`
+  (host), `JoinScreen` (guest: name, searching, lobby, refused / closed), `OnlineScreen`
+  (their shared card layout), `OnlineSeatRow`, `OnlineStatus` (game sidebar). `App` picks
+  the lobby when hosting without a game, the Join screen for a guest or a pending invite.
+- All text under `online.*` in both dictionaries, including every status and refusal
+  reason, plus `error.notYourTurn` / `error.staleMove`. Still to do: a "Playing online"
+  section in the Rules dialog.
+- Debug logging: hosting, joining and leaving go through `gameLog` with an `Online:` prefix.
 
 ### Message inspector (dev only)
 
@@ -270,11 +289,9 @@ gallery (`DevCardGallery`) it is mounted from `main.tsx` and lazy-loaded, behind
 `VITE_MULTIPLAYER_DEBUG` env flag (set it in `.env.development` or `.env.local`, not `.env`,
 which also applies to `npm run build`).
 
-- An "📡 Net" button (top-left, next to "🃏 Cards") opens a panel. During the proof of
-  concept the panel also hosts and joins rooms (Host, invite link, Ping, test message), so
-  the button always shows; once the real lobby exists it should only show while hosting
-  or joined, and the PoC controls go.
-- An invite link (`#join=`) opened with the flag on joins straight away and opens the panel.
+- An "📡 Net · *n*" button (top-left, next to "🃏 Cards") opens a panel. It shows while
+  hosting or joined (or while a record is left). It only watches: hosting and joining are on
+  the start screen. (The proof of concept's Host / Ping / test-message controls are gone.)
 - One row per message, newest first: time, direction (sent / received), the other device
   (peer and user id), the message tag (`t`), the size in bytes, and the `move` number when
   there is one. Peer joins, leaves and reconnects are rows too.
@@ -339,8 +356,10 @@ protocol messages too (tag, action type, `#move`).
 2. ✅ **Pure core:** `protocol.ts`, `viewFor`, host and guest session logic with the fake
    transport, and their tests. Point `DevMultiplayerDebug` at the real messages (it already
    lists everything the transport sends and receives).
-3. **Lobby:** start-screen mode, invite link, Join screen, seats, Start.
-4. **In game:** guest `dispatch`, `turnView` / handoff / bot changes, waiting and sending states.
+3. ✅ **Lobby:** Play online section, invite link and code, Join screen, seats, Start.
+4. ✅ **In game:** guest `dispatch`, `turnView` / handoff / bot changes, waiting and sending
+   states. Checked end to end over real Trystero (two Chromium contexts, 2026-12-03): host,
+   join by typed code, start, a move each way.
 5. **Resilience:** disconnect handling, host resume, reconnect on wake, version refusal.
 6. **Polish:** texts in both languages, Rules section, debug logs, `AGENTS.md` update, bundle
    check (Trystero stays out of the main chunks).

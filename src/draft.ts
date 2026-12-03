@@ -220,25 +220,35 @@ export function pickDeck(state: GameState, draft: Draft): Draft {
 // ------------------------------------------------------------- view helpers
 
 /**
- * Whose board and hand are shown up top: the acting human; while bots play, the human
- * who last had the device (`revealedTo`), else the first human.
+ * Seats this device plays: null means every human (a local game). Online, the other devices'
+ * humans are played elsewhere, so here they count like bots (docs/MULTIPLAYER.md).
  */
-export function viewedPlayer(state: GameState, revealedTo: number | null = null): number {
-  const current = state.players[state.currentPlayer]
-  if (current.kind === 'human' && state.phase === 'playing') return state.currentPlayer
-  if (revealedTo !== null && state.players[revealedTo]?.kind === 'human') return revealedTo
-  return Math.max(0, state.players.findIndex((p) => p.kind === 'human'))
+export type LocalSeats = readonly number[] | null
+
+/** True if player `idx` is a human playing on this device. */
+export function isLocalHuman(state: GameState, idx: number, local: LocalSeats = null): boolean {
+  return state.players[idx]?.kind === 'human' && (local === null || local.includes(idx))
+}
+
+/**
+ * Whose board and hand are shown up top: the acting local human; while bots (or other
+ * devices) play, the local human who last had the device (`revealedTo`), else the first one.
+ */
+export function viewedPlayer(state: GameState, revealedTo: number | null = null, local: LocalSeats = null): number {
+  if (isLocalHuman(state, state.currentPlayer, local) && state.phase === 'playing') return state.currentPlayer
+  if (revealedTo !== null && isLocalHuman(state, revealedTo, local)) return revealedTo
+  return Math.max(0, state.players.findIndex((_, i) => isLocalHuman(state, i, local)))
 }
 
 /**
  * Hot-seat privacy: true when the hand about to be shown isn't the one last revealed and
  * other humans share the device, so the screen must be covered until its owner is ready.
- * Never needed with a single human (solo / against the computer).
+ * Never needed with a single local human (solo, against the computer, a guest online).
  */
-export function needsHandoff(state: GameState, revealedTo: number | null): boolean {
+export function needsHandoff(state: GameState, revealedTo: number | null, local: LocalSeats = null): boolean {
   if (state.phase !== 'playing') return false
-  const humans = state.players.filter((p) => p.kind === 'human').length
-  return humans > 1 && viewedPlayer(state, revealedTo) !== revealedTo
+  const humans = state.players.filter((_, i) => isLocalHuman(state, i, local)).length
+  return humans > 1 && viewedPlayer(state, revealedTo, local) !== revealedTo
 }
 
 /** True if the current player can afford the card and has a habitat to put it in. */

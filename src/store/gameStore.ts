@@ -10,6 +10,7 @@ import {
   needsHandoff,
   viewedPlayer,
   type Draft,
+  type LocalSeats,
   type DragItem,
   type DropTarget,
 } from '../draft'
@@ -19,9 +20,25 @@ import { createGame } from '../game/setup'
 import type { GameAction, GameState, PlayerConfig } from '../game/types'
 import { clearSavedGame, loadSavedGame, recordWinners, saveGame } from '../persistence'
 
+/**
+ * An online game (docs/MULTIPLAYER.md), set by the net store. The host runs the engine as
+ * usual; a guest sends its actions to the host and shows the game the host sends back.
+ */
+export type OnlineGame = {
+  role: 'host' | 'guest'
+  /** The seats this device plays; other humans are played on other devices. */
+  localSeats: number[]
+  /** Guest only: sends an action to the host instead of running the engine. */
+  send?: (action: GameAction) => void
+  /** Leaves the session (Quit). */
+  leave: () => void
+}
+
 export type GameStore = {
   /** The game on screen; null on the start screen. */
   game: GameState | null
+  /** Set while playing online; null for a game on this device only. */
+  online: OnlineGame | null
   /** An unfinished game that can be continued from the start screen. */
   resumable: GameState | null
   /** Guided tour on each human's first turn (start screen switch). Not saved: a continued game has none. */
@@ -38,13 +55,18 @@ export type GameStore = {
   toured: number[]
 
   // ---- game lifecycle
-  newGame: (players: PlayerConfig[], tutorial?: boolean) => void
+  /** `online`: the host starting an online game (not saved: resuming those comes later). */
+  newGame: (players: PlayerConfig[], tutorial?: boolean, online?: OnlineGame | null) => void
   /** Same line-up, new seed, no tutorial. */
   rematch: () => void
   resume: () => void
   quit: () => void
-  /** Applies a game action through the engine; saves, and records winners once the game ends. */
+  /** Applies a game action through the engine; saves, and records winners once the game ends. A guest sends it to the host instead. */
   dispatch: (action: GameAction) => void
+  /** Guest: shows the game the host sent (our view of it). */
+  showOnlineGame: (game: GameState, online: OnlineGame) => void
+  /** Online session over (host left, or we were refused): back to the start screen, no Quit hook. */
+  endOnline: () => void
 
   // ---- turn UI
   setDraft: (draft: Draft) => void
@@ -70,7 +92,7 @@ function newSeed(): number {
 
 function initialState() {
   const saved = loadSavedGame()
-  return { game: null, resumable: saved?.phase === 'playing' ? saved : null, tutorial: false, ...FRESH_TURN }
+  return { game: null, online: null, resumable: saved?.phase === 'playing' ? saved : null, tutorial: false, ...FRESH_TURN }
 }
 
 export const useGameStore = create<GameStore>()((set, get) => {
@@ -83,20 +105,29 @@ export const useGameStore = create<GameStore>()((set, get) => {
   return {
     ...initialState(),
 
-    newGame: (players, tutorial = false) => {
+    newGame: (players, tutorial = false, online = null) => {
       const seed = newSeed()
       const game = createGame(seed, players)
-      gameLog('info', `New game · seed ${seed} · ${players.map((p) => `${p.name} (${p.kind})`).join(', ')}`, {
+      gameLog('info', `New ${online ? 'online ' : ''}game · seed ${seed} · ${players.map((p) => `${p.name} (${p.kind})`).join(', ')}`, {
         goals: game.goals,
         state: game,
       })
-      set({ game, resumable: null, tutorial, ...FRESH_TURN })
-      saveGame(game)
+      if (online) {
+        set({ game, online, tutorial, ...FRESH_TURN })
+      } else {
+        set({ game, online: null, resumable: null, tutorial, ...FRESH_TURN })
+        saveGame(game)
+      }
     },
 
     rematch: () => {
-      const { game } = get()
-      if (game) get().newGame(game.players.map(({ name, kind }) => ({ name, kind })))
+      const { game, online } = get()
+      if (!game || online?.role === 'guest') return // online, only the host starts a new game
+      get().newGame(
+        game.players.map(({ name, kind }) => ({ name, kind })),
+        false,
+        online,
+      )
     },
 
     resume: () => {
@@ -107,20 +138,33 @@ export const useGameStore = create<GameStore>()((set, get) => {
     },
 
     quit: () => {
-      const { game } = get()
+      const { game, online } = get()
+      if (online) {
+        gameLog('info', 'Left the online game')
+        online.leave()
+        set({ game: null, online: null, tutorial: false, ...FRESH_TURN })
+        return
+      }
       const keep = game?.phase === 'playing'
       gameLog('info', keep ? 'Quit to menu (game kept for Continue)' : 'Back to menu')
       set({ game: null, resumable: keep ? game : null, tutorial: false, ...FRESH_TURN })
     },
 
     dispatch: (action) => {
-      const { game } = get()
+      const { game, online } = get()
       if (!game) return
+      if (online?.send) {
+        // Guest: the host decides. The draft stays until its answer (a new state) arrives.
+        online.send(action)
+        return
+      }
       const next = reduce(game, action)
       if (next === game) return // rejected: the engine logged why; keep the draft
       set({ game: next, draft: IDLE })
       if (next.phase === 'playing') {
-        saveGame(next)
+        if (!online) saveGame(next)
+      } else if (online) {
+        recordWinners(next)
       } else {
         // Only the action that ends the game gets here (later ones are rejected), so the
         // winners are recorded exactly once.
@@ -128,6 +172,17 @@ export const useGameStore = create<GameStore>()((set, get) => {
         recordWinners(next)
       }
     },
+
+    showOnlineGame: (game, online) => {
+      const { game: current } = get()
+      if (game === current) return
+      if (!current) gameLog('info', `Online game on screen (seat ${online.localSeats.join(', ')})`, game)
+      // A new state answers whatever we were doing: start the next turn from scratch.
+      set({ game, online, draft: IDLE, ...(!current && { revealedTo: null, inspected: null, toured: [], tutorial: false }) })
+      if (current?.phase === 'playing' && game.phase === 'gameOver') recordWinners(game)
+    },
+
+    endOnline: () => set({ game: null, online: null, tutorial: false, ...FRESH_TURN }),
 
     setDraft: (draft) => {
       const { game, draft: current } = get()
@@ -141,7 +196,7 @@ export const useGameStore = create<GameStore>()((set, get) => {
     revealHand: () => {
       const game = playing()
       if (!game) return
-      const viewIdx = viewedPlayer(game, get().revealedTo)
+      const viewIdx = viewedPlayer(game, get().revealedTo, get().online?.localSeats ?? null)
       gameLog('info', `Handoff · ${game.players[viewIdx].name} revealed their hand`, game)
       // The info card may show a card from the previous player's hand.
       set({ revealedTo: viewIdx, inspected: null })
@@ -185,10 +240,10 @@ export type TurnView = {
   interactive: boolean
 }
 
-export function turnView(game: GameState, revealedTo: number | null): TurnView {
+export function turnView(game: GameState, revealedTo: number | null, local: LocalSeats = null): TurnView {
   const current = game.currentPlayer
-  const viewIdx = viewedPlayer(game, revealedTo)
-  const handoff = needsHandoff(game, revealedTo)
+  const viewIdx = viewedPlayer(game, revealedTo, local)
+  const handoff = needsHandoff(game, revealedTo, local)
   const interactive = !handoff && game.players[current].kind === 'human' && game.phase === 'playing' && viewIdx === current
   return { current, viewIdx, handoff, interactive }
 }
@@ -197,5 +252,6 @@ export function turnView(game: GameState, revealedTo: number | null): TurnView {
 export function useTurnView(): TurnView {
   const game = useGame()
   const revealedTo = useGameStore((s) => s.revealedTo)
-  return turnView(game, revealedTo)
+  const online = useGameStore((s) => s.online)
+  return turnView(game, revealedTo, online?.localSeats ?? null)
 }

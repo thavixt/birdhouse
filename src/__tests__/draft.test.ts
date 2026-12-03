@@ -13,6 +13,7 @@ import {
   drop,
   IDLE,
   isFirstTurn,
+  isLocalHuman,
   needsHandoff,
   pickDeck,
   pickedDeck,
@@ -271,6 +272,23 @@ describe('view helpers', () => {
     ])
     expect(needsHandoff(vsBot, null)).toBe(false) // a single human never needs it
     expect(needsHandoff(newGame(1, 1), null)).toBe(false)
+  })
+
+  it('online, only this device’s seats count as local humans', () => {
+    const s = createGame(1, [
+      { name: 'Ann', kind: 'human' },
+      { name: 'Bob', kind: 'human' }, // on another device
+      { name: 'Cy', kind: 'human' },
+    ])
+    // Host with Ann and Cy (hot-seat), Bob remote.
+    expect(isLocalHuman(s, 1, [0, 2])).toBe(false)
+    expect(viewedPlayer({ ...s, currentPlayer: 1 }, 2, [0, 2])).toBe(2) // Bob plays: Cy's view stays
+    expect(needsHandoff(s, null, [0, 2])).toBe(true)
+    expect(needsHandoff({ ...s, currentPlayer: 1 }, 0, [0, 2])).toBe(false)
+    // A guest playing Bob: never a handoff, always Bob's view.
+    expect(viewedPlayer(s, null, [1])).toBe(1)
+    expect(needsHandoff(s, null, [1])).toBe(false)
+    expect(needsHandoff({ ...s, currentPlayer: 1 }, null, [1])).toBe(false)
   })
 
   it('canPlayCard needs food and a habitat with room', () => {

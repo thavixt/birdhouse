@@ -2,6 +2,7 @@ import { useGame, useGameStore } from '../store/gameStore'
 import ActionPanel from './ActionPanel'
 import BirdInfo from './BirdInfo'
 import GameLog from './GameLog'
+import OnlineStatus from './OnlineStatus'
 import PlayerList from './PlayerList'
 
 /**
@@ -15,6 +16,7 @@ export default function GameSidebar({ className }: { className?: string }) {
   const inspect = useGameStore((s) => s.inspect)
   return (
     <aside className={className}>
+      <OnlineStatus />
       <PlayerList />
       <div data-tour="panel" className="hidden lg:block">
         <ActionPanel />

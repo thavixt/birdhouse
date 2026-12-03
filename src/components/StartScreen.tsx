@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next'
 import type { PlayerConfig } from '../game/types'
 import { loadLeaderboard, loadTutorialEnabled, saveTutorialEnabled } from '../persistence'
 import Leaderboard from './Leaderboard'
+import OnlinePlay from './OnlinePlay'
 import PlayerSetupRow from './PlayerSetupRow'
 import ScreenControls from './ScreenControls'
 import ToggleSwitch from './ui/ToggleSwitch'
@@ -169,6 +170,8 @@ export default function StartScreen() {
         >
           {t('start.startGame')}
         </button>
+
+        <OnlinePlay hostName={players[0].name.trim() || t('start.defaultYou')} />
 
         <Leaderboard entries={leaderboard} />
       </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isRoomCode, joinLink, readJoinCode, ROOM_CODE_LENGTH, roomCodeFrom } from '../roomCode'
+import { formatRoomCode, isRoomCode, joinLink, parseRoomCode, readJoinCode, ROOM_CODE_LENGTH, roomCodeFrom } from '../roomCode'
 
 const bytes = (values: number[]) => new Uint8Array(values)
 
@@ -34,6 +34,31 @@ describe('readJoinCode', () => {
     expect(readJoinCode('#rules')).toBeNull()
     expect(readJoinCode('#join=short')).toBeNull()
     expect(readJoinCode('#join=k3j9x2m7q0')).toBeNull() // 0 is not in the alphabet
+  })
+})
+
+describe('formatRoomCode / parseRoomCode', () => {
+  it('shows the code in two groups', () => {
+    expect(formatRoomCode('k3j9x2m7qa')).toBe('k3j9x-2m7qa')
+  })
+
+  it('reads a code however it was typed or pasted', () => {
+    expect(parseRoomCode('k3j9x2m7qa')).toBe('k3j9x2m7qa')
+    expect(parseRoomCode('  K3J9X-2M7QA ')).toBe('k3j9x2m7qa')
+    expect(parseRoomCode('k3j9x 2m7qa')).toBe('k3j9x2m7qa')
+    expect(parseRoomCode(formatRoomCode('k3j9x2m7qa'))).toBe('k3j9x2m7qa')
+  })
+
+  it('reads the code out of a whole invite link', () => {
+    expect(parseRoomCode('https://example.com/#join=k3j9x2m7qa')).toBe('k3j9x2m7qa')
+    expect(parseRoomCode('Join me: https://example.com/#join=k3j9x2m7qa')).toBe('k3j9x2m7qa')
+  })
+
+  it('rejects anything else', () => {
+    expect(parseRoomCode('')).toBeNull()
+    expect(parseRoomCode('hello')).toBeNull()
+    expect(parseRoomCode('k3j9x2m7q0')).toBeNull()
+    expect(parseRoomCode('https://example.com/#rules')).toBeNull()
   })
 })
 

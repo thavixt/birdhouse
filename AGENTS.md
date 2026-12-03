@@ -230,6 +230,11 @@ Results are under the repository's **Actions** tab.
 - **Welcome overlay** (`birdhouse.welcomeSeen`): on the very first visit App shows
   `WelcomeOverlay` (what the game is and how to win, `welcome.*` keys) over the start screen.
   Dismissing it stores `'1'`, so it never shows again (`hasSeenWelcome` / `markWelcomeSeen`).
+- **Log card** (`birdhouse.logOpen`): the game log card collapses from its heading; open or
+  closed is remembered (`loadLogOpen` / `saveLogOpen`).
+- **Online name** (`birdhouse.onlineName`): the name last used to host or join online. Online
+  games themselves are not saved yet (see `docs/MULTIPLAYER.md`). Trystero keeps its own
+  identity key in IndexedDB.
 - `src/persistence.ts` is the only code touching storage; every call is wrapped in
   try/catch so the game still works when storage is unavailable.
 
@@ -286,6 +291,9 @@ src/
   index.css                // @import "tailwindcss";
   App.tsx                  // picks the screen from the store; bot turns, save-on-leave
   store/gameStore.ts       // zustand store: game + turn UI state, actions (see "State store")
+  store/netStore.ts        // online session: host/join, lobby seats, glue to the game store
+  net/                     // online play (docs/MULTIPLAYER.md): protocol, host + guest sessions,
+                           // Trystero transport (lazy-loaded), memory transport for tests
   game/                    // PURE LOGIC — no React
     types.ts               // Food, Habitat, BirdCard, SlotRef, Player, GameState, GameAction, GameMessage
     birds.ts               // 32 original bird card definitions (data only)
@@ -298,6 +306,7 @@ src/
     bot.ts                 // chooseAction(state, playerId) => GameAction
     save.ts                // versioned save format + validation
     leaderboard.ts         // winners of finished games -> top-10 scores (format + rules)
+    view.ts                // viewFor: a player's view of the game online (hidden hands/deck)
     logger.ts              // silent debug-logging hook (see "Debug logging")
     __tests__/             // vitest unit tests
   components/
@@ -335,6 +344,9 @@ src/
     HandoffOverlay.tsx     // hot-seat "pass the device" cover between different humans
     GameSidebar.tsx        // game screen side column: players, action panel, bird info, log
     WelcomeOverlay.tsx     // one-time welcome on the first visit (see "Persistence")
+    OnlinePlay.tsx, OnlineLobby.tsx, JoinScreen.tsx, OnlineScreen.tsx, OnlineSeatRow.tsx,
+    OnlineStatus.tsx       // online play UI (docs/MULTIPLAYER.md)
+    DevMultiplayerDebug.tsx // dev-only online message inspector (VITE_MULTIPLAYER_DEBUG)
     BotTurnOverlay.tsx     // see-through "bot is thinking" cover with a spinner
     DragSource.tsx, DropZone.tsx, DragPreview.tsx  // drag and drop (see "Drag and drop")
     TutorialTour.tsx       // optional guided tour on first turns (see "Tutorial")
@@ -463,6 +475,11 @@ see "Persistence" under Conventions.)
 - **Player names:** switching a player between human and bot swaps a preset name
   ("Player N", the bot names) for an unused one of the new kind; a name the user typed
   is kept. "Add player" adds a bot with the first unused bot name.
+- **Online (by link or code):** the start screen's **Play online** section hosts a room;
+  friends join from their own devices with the invite link or by typing the code (the
+  installed PWA has no address bar). Peer to peer over Trystero (WebRTC, public Nostr relays
+  for the handshake; no server of our own). The host runs the engine; guests get their own
+  view (`viewFor`). Design, protocol and status: **`docs/MULTIPLAYER.md`**.
 - **Bot (v1):** greedy heuristic — play the highest-points affordable bird; else take the
   action that best unlocks one (food it lacks, eggs if a slot needs them, cards if hand is
   thin); late game, favour laying eggs. Bot turns take a random 1–3 s (`BOT_DELAY_MS` in `App.tsx`)

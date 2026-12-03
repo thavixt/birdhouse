@@ -11,6 +11,8 @@ export default function ScoreScreen() {
   const state = useGame()
   const onRematch = useGameStore((s) => s.rematch)
   const onMenu = useGameStore((s) => s.quit)
+  // Online, only the host starts another game; guests follow it.
+  const guest = useGameStore((s) => s.online?.role === 'guest')
   const standings = finalStandings(state)
   const winner = state.players[standings[0].playerIdx]
   const shared = standings.filter((s) => s.rank === 1).length > 1
@@ -51,14 +53,18 @@ export default function ScoreScreen() {
               </tbody>
             </table>
           </div>
-          <div className="mt-5 flex justify-center gap-3">
-            <button
-              type="button"
-              onClick={onRematch}
-              className="cursor-pointer rounded-md bg-violet-700 px-4 py-2 font-semibold text-white hover:bg-violet-800"
-            >
-              {t('score.playAgain')}
-            </button>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+            {guest ? (
+              <p className="text-sm text-stone-600">{t('online.waitingForRematch')}</p>
+            ) : (
+              <button
+                type="button"
+                onClick={onRematch}
+                className="cursor-pointer rounded-md bg-violet-700 px-4 py-2 font-semibold text-white hover:bg-violet-800"
+              >
+                {t('score.playAgain')}
+              </button>
+            )}
             <button type="button" onClick={onMenu} className="cursor-pointer rounded-md bg-stone-200 px-4 py-2 font-semibold hover:bg-stone-300">
               {t('score.mainMenu')}
             </button>

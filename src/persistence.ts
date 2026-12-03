@@ -140,3 +140,45 @@ export function saveTutorialEnabled(on: boolean): void {
     // not remembered; harmless
   }
 }
+
+// ------------------------------------------------------------------ online name
+
+const ONLINE_NAME_KEY = 'birdhouse.onlineName'
+
+/** The name last used to host or join an online game; '' when never set or storage is unavailable. */
+export function loadOnlineName(): string {
+  try {
+    return localStorage.getItem(ONLINE_NAME_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function saveOnlineName(name: string): void {
+  try {
+    localStorage.setItem(ONLINE_NAME_KEY, name)
+  } catch {
+    // not remembered; harmless
+  }
+}
+
+// ------------------------------------------------------------------ log card
+
+const LOG_OPEN_KEY = 'birdhouse.logOpen'
+
+/** Whether the game log card is expanded; open when never set or storage is unavailable. */
+export function loadLogOpen(): boolean {
+  try {
+    return localStorage.getItem(LOG_OPEN_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+
+export function saveLogOpen(open: boolean): void {
+  try {
+    localStorage.setItem(LOG_OPEN_KEY, open ? '1' : '0')
+  } catch {
+    // not remembered; harmless
+  }
+}

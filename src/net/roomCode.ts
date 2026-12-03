@@ -30,6 +30,24 @@ export function readJoinCode(hash: string): string | null {
   return isRoomCode(code) ? code : null
 }
 
+/** A code as shown to people: two groups of five (`k3j9x-2m7qa`), easier to read out and retype. */
+export function formatRoomCode(code: string): string {
+  return `${code.slice(0, 5)}-${code.slice(5)}`
+}
+
+/**
+ * A room code from whatever a player pasted or typed: a whole invite link, or the code itself
+ * in any case, with or without the dash or spaces. The installed app (PWA) has no address bar,
+ * so typing or pasting the code is how it joins. Null if it isn't a code.
+ */
+export function parseRoomCode(text: string): string | null {
+  const trimmed = text.trim()
+  const hash = trimmed.indexOf('#')
+  if (hash >= 0) return readJoinCode(trimmed.slice(hash))
+  const code = trimmed.toLowerCase().replace(/[\s-]/g, '')
+  return isRoomCode(code) ? code : null
+}
+
 /**
  * The invite link for a room: `href` (the current page) with its hash replaced.
  * The code lives in the hash, which browsers never send to the web server.
