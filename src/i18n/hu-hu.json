@@ -522,11 +522,10 @@
     "nameLabel": "{{n}}. játékos neve",
     "kick": "{{name}} eltávolítása a játékból",
     "removeSeat": "Hely törlése",
-    "addOpen": "+ Hely egy barátnak",
     "addBot": "+ Gép",
     "addLocal": "+ Játékos ezen az eszközön",
     "start": "Játék indítása",
-    "startHint": "Akkor indíthatod, ha minden hely foglalt, és legalább egy barátod csatlakozott.",
+    "startHint": "Akkor indíthatod, ha legalább egy barátod csatlakozott.",
     "leave": "Kilépés",
     "joinTitle": "Csatlakozás online játékhoz",
     "yourName": "A neved",
@@ -552,6 +551,8 @@
     "waitingForRematch": "A házigazda indíthat új játékot.",
     "paste": "Beillesztés",
     "codeTitle": "Kód",
-    "copyCode": "Kód másolása"
+    "copyCode": "Kód másolása",
+    "roomForMore_one": "Még {{count}} hely: a linket megnyitó barátok itt jelennek meg…",
+    "roomForMore_other": "Még {{count}} hely: a linket megnyitó barátok itt jelennek meg…"
   }
 }

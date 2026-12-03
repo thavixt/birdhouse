@@ -522,11 +522,10 @@
     "nameLabel": "Player {{n}} name",
     "kick": "Remove {{name}} from the game",
     "removeSeat": "Remove seat",
-    "addOpen": "+ Seat for a friend",
     "addBot": "+ Bot",
     "addLocal": "+ Player on this device",
     "start": "Start game",
-    "startHint": "Start once every seat is taken and at least one friend has joined.",
+    "startHint": "Start once at least one friend has joined.",
     "leave": "Leave",
     "joinTitle": "Join an online game",
     "yourName": "Your name",
@@ -552,6 +551,8 @@
     "waitingForRematch": "The host can start another game.",
     "paste": "Paste",
     "codeTitle": "Code",
-    "copyCode": "Copy code"
+    "copyCode": "Copy code",
+    "roomForMore_one": "Room for {{count}} more: friends who open the link join here…",
+    "roomForMore_other": "Room for {{count}} more: friends who open the link join here…"
   }
 }

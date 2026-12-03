@@ -67,11 +67,35 @@ describe('lobby', () => {
     expect(a.session.state().seats.map((s) => s.name)).toEqual(['Host', 'Anna', 'Ben'])
   })
 
-  it('refuses a guest when the room is full', () => {
-    const t = setup([HOST, OPEN])
+  it('adds a seat for each friend who joins, up to 4 players', () => {
+    const t = setup([HOST])
+    const guests = ['dev-a', 'dev-b', 'dev-c'].map((id) => t.guest(id))
+    expect(t.host.seats().map((s) => s.kind)).toEqual(['host', 'guest', 'guest', 'guest'])
+    expect(guests.map((g) => g.session.state().you)).toEqual([1, 2, 3])
+    const fifth = t.guest('dev-d')
+    expect(fifth.session.state()).toMatchObject({ status: 'refused', refused: 'full' })
+  })
+
+  it('fills open seats before adding new ones, and counts bots towards the 4', () => {
+    const t = setup([HOST, { kind: 'bot', name: 'Robin' }, OPEN])
     t.guest('dev-a')
-    const late = t.guest('dev-b')
-    expect(late.session.state()).toMatchObject({ status: 'refused', refused: 'full' })
+    expect(t.host.seats().map((s) => s.kind)).toEqual(['host', 'bot', 'guest'])
+    t.guest('dev-b')
+    expect(t.host.seats().map((s) => s.kind)).toEqual(['host', 'bot', 'guest', 'guest'])
+    expect(t.guest('dev-c').session.state().refused).toBe('full')
+  })
+
+  it('Start drops seats nobody took; guests behind them move up', () => {
+    const t = setup([HOST, OPEN, OPEN])
+    t.host.setSeat(2, { kind: 'bot', name: 'Robin' }) // host, open, bot
+    t.host.addSeat({ kind: 'open', name: '' }) // host, open, bot, open
+    const a = t.guest('dev-a') // takes seat 1
+    t.host.removeOpenSeats()
+    t.net.flush()
+    expect(t.host.seats().map((s) => s.kind)).toEqual(['host', 'guest', 'bot'])
+    expect(a.session.state().you).toBe(1)
+    t.start()
+    expect(t.game()!.players.map((p) => p.kind)).toEqual(['human', 'human', 'bot'])
   })
 
   it('refuses a different protocol or save version', () => {
@@ -86,12 +110,14 @@ describe('lobby', () => {
     expect(t.host.seats().filter((s) => s.kind === 'guest')).toHaveLength(0)
   })
 
-  it('a guest leaving the lobby frees the seat', () => {
-    const t = setup()
+  it('a guest leaving the lobby takes their seat away; the others move up', () => {
+    const t = setup([HOST])
     const a = t.guest('dev-a')
+    const b = t.guest('dev-b')
     a.session.leave()
     t.net.flush()
-    expect(t.host.seats()[1].kind).toBe('open')
+    expect(t.host.seats().map((s) => s.kind)).toEqual(['host', 'guest'])
+    expect(b.session.state().you).toBe(1)
   })
 
   it('a kicked device is refused from then on', () => {
@@ -100,7 +126,7 @@ describe('lobby', () => {
     expect(t.host.kick(1)).toBe(true)
     t.net.flush()
     expect(a.session.state().refused).toBe('kicked')
-    expect(t.host.seats()[1].kind).toBe('open')
+    expect(t.host.seats().map((s) => s.kind)).toEqual(['host', 'open']) // setup's second open seat
     const again = t.guest('dev-a')
     expect(again.session.state().refused).toBe('kicked')
   })

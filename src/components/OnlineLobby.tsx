@@ -33,7 +33,8 @@ export default function OnlineLobby() {
   const full = seats.length >= MAX_SEATS
   const names = new Set(seats.map((s) => s.name))
   const freshBotName = () => [1, 2, 3, 4].map((n) => t(`start.botName${n}`)).find((n) => !names.has(n)) ?? t('start.botFallback')
-  const canStart = seats.some((s) => s.kind === 'guest') && seats.every((s) => s.kind !== 'open' && s.name.trim() !== '')
+  // Seats nobody took are dropped on Start.
+  const canStart = seats.some((s) => s.kind === 'guest') && seats.every((s) => s.kind === 'open' || s.name.trim() !== '')
 
   return (
     <OnlineScreen title={t('online.lobbyTitle')}>
@@ -116,11 +117,15 @@ export default function OnlineLobby() {
               />
             )
           })}
+          {/* Friends get a seat as they join; this row says there's room for more. */}
+          {!full && (
+            <li className="flex min-h-10 items-center gap-2 rounded-md border border-dashed border-stone-300 px-2 py-1">
+              <span aria-hidden className="size-2.5 shrink-0 animate-pulse rounded-full bg-stone-300" />
+              <span className="text-sm text-stone-500 italic">{t('online.roomForMore', { count: MAX_SEATS - seats.length })}</span>
+            </li>
+          )}
         </ul>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={`${BUTTON} flex-1 bg-stone-100 hover:bg-stone-200`} disabled={full} onClick={() => addSeat({ kind: 'open', name: '' })}>
-            {t('online.addOpen')}
-          </button>
           <button type="button" className={`${BUTTON} flex-1 bg-stone-100 hover:bg-stone-200`} disabled={full} onClick={() => addSeat({ kind: 'bot', name: freshBotName() })}>
             {t('online.addBot')}
           </button>

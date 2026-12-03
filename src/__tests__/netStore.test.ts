@@ -46,7 +46,7 @@ describe('net store: hosting', () => {
   it('opens a lobby that a guest joins, then starts the game for both', async () => {
     await net().host('Ann', 'abcdefghjk', fallback)
     expect(net()).toMatchObject({ role: 'host', roomCode: 'abcdefghjk' })
-    expect(net().hostSeats.map((s) => s.kind)).toEqual(['host', 'open'])
+    expect(net().hostSeats.map((s) => s.kind)).toEqual(['host'])
     expect(storage.data.get('birdhouse.onlineName')).toBe('Ann')
 
     const bob = remoteGuest('dev-bob', 'Bob')

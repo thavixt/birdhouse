@@ -56,8 +56,7 @@ the browser. Nothing runs on a server we own: the game stays a static site (and 
 ## User flow
 
 1. **Host:** the start screen has a **🌐 Play online** section. **Host an online game** opens a
-   room and shows the lobby, with the host (named after the line-up's first player) and one
-   open seat.
+   room and shows the lobby, with the host (named after the line-up's first player).
 2. **Invite:** the lobby shows the **code** large (`k3j9x-2m7qa`, **Copy code**) and the
    **link** (**Copy link**, plus **Share** where the Web Share API exists; the shared text
    includes the code too).
@@ -68,10 +67,12 @@ the browser. Nothing runs on a server we own: the game stays a static site (and 
    It accepts the code in any case, with or without the dash or spaces, or a whole pasted
    link (`parseRoomCode`); a **Paste** button reads the clipboard where the browser allows
    it. **Join** goes to the same Join screen.
-5. **Lobby:** guests appear in open seats as they connect ("Looking for the host…" → "Waiting
-   for the host to start…" on their side). The host can rename its own seats, add a seat for a
-   friend, a bot or another player on this device (hot-seat), remove those, and remove
-   (kick) a guest. **Start** needs every seat taken and at least one guest.
+5. **Lobby:** every friend who joins gets a seat of their own, added as they arrive, up to 4
+   players in all (bots and local players count). Only a fifth is refused as `full`. Guests
+   see "Looking for the host…" → "Waiting for the host to start…". The host can rename its own
+   seats, add a bot or another player on this device (hot-seat), remove those, and remove
+   (kick) a guest. **Start** needs at least one guest; a seat still waiting is dropped
+   (`removeOpenSeats`), and guests behind it learn their new seat from the lobby message.
 6. **Game:** everyone sees the normal game screen, each with their own hand. While a bot or a
    player on another device moves, the "*name* is thinking…" cover shows (the bot overlay).
    The sidebar's status card shows hosting/online, "Sending your move…", a rejected move's
@@ -160,7 +161,10 @@ room.onError((error) => …)
   `{ kind: 'guest'; name; userId; peerId | null }`, one per player, in player order. Seat 0 is
   the host. `peerId: null` means the guest is disconnected.
 - A device the host already knows gets its old seat back. An unknown device takes the first
-  open seat; otherwise it is refused (`full` in the lobby, `started` during the game).
+  open seat; in the lobby, if none is open and there are fewer than 4 seats, a new seat is
+  added for it. Otherwise it is refused (`full` in the lobby, `started` during the game).
+- In the lobby, a guest who leaves (`bye`) or is kicked loses the seat (it is removed, not
+  opened); during the game the seat stays, disconnected or open for someone else.
 - Host controls: `setSeat` / `addSeat` / `removeSeat` (lobby only, never a guest's seat),
   `kick` (seat opens, the device is refused from then on), `release` (opens a disconnected
   guest's seat for another device, also mid-game; the newcomer keeps the player's name).

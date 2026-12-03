@@ -46,7 +46,7 @@ export type NetStore = {
   guest: GuestState | null
 
   openJoin: (code: string | null) => void
-  /** Creates a room with the host in seat 0 and one open seat. */
+  /** Creates a room with the host in seat 0; friends get seats as they join (up to 4). */
   host: (name: string, roomCode: string, fallbackName: (seat: number) => string) => Promise<void>
   join: (roomCode: string, name: string) => Promise<void>
 
@@ -57,7 +57,7 @@ export type NetStore = {
   removeSeat: (idx: number) => void
   kick: (idx: number) => void
   release: (idx: number) => void
-  /** Starts the game once no seat is open. */
+  /** Starts the game with whoever has joined (seats nobody took are dropped). */
   start: (tutorial?: boolean) => void
 
   /** Leaves the room (host: ends it for everyone). */
@@ -124,10 +124,7 @@ export const useNetStore = create<NetStore>()((set, get) => {
       saveOnlineName(name)
       const session = createHostSession({
         transport,
-        seats: [
-          { kind: 'host', name },
-          { kind: 'open', name: '' },
-        ],
+        seats: [{ kind: 'host', name }],
         getGame: () => useGameStore.getState().game,
         apply: applyGuestAction,
         onSeatsChange: (seats) => set({ hostSeats: [...seats] }),
@@ -169,6 +166,7 @@ export const useNetStore = create<NetStore>()((set, get) => {
     release: (idx) => void hostSession?.release(idx),
 
     start: (tutorial = false) => {
+      hostSession?.removeOpenSeats()
       const players = hostSession?.playerConfigs()
       if (!hostSession || !players) return
       const localSeats = hostSession.seats().flatMap((s, i) => (s.kind === 'host' || s.kind === 'local' ? [i] : []))

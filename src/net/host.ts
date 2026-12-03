@@ -38,6 +38,8 @@ export type HostSession = {
   kick: (idx: number) => boolean
   /** Opens a disconnected guest's seat for another device (also during the game). */
   release: (idx: number) => boolean
+  /** Lobby only: drops seats nobody took, so the game starts with whoever joined. */
+  removeOpenSeats: () => void
   /** The line-up for `createGame`, or null while a seat is still open. */
   playerConfigs: () => PlayerConfig[] | null
   /** Sends the game to every guest if it changed since the last call. Call after every change. */
@@ -100,6 +102,11 @@ export function createHostSession(options: HostSessionOptions): HostSession {
       replace(idx, { ...seat, peerId: from.peerId, name: started() ? seat.name : cleanName(name, seat.name) })
     } else {
       idx = seats.findIndex((s) => s.kind === 'open')
+      // In the lobby the line-up grows as friends arrive, up to MAX_SEATS.
+      if (idx < 0 && !started() && seats.length < MAX_SEATS) {
+        seats = [...seats, { kind: 'open', name: '' }]
+        idx = seats.length - 1
+      }
       if (idx < 0) return send({ t: 'refused', reason: started() ? 'started' : 'full' }, from.peerId)
       // Once the game has started the player's name is part of it, so a newcomer takes it over.
       const seatName = started() ? seats[idx].name : cleanName(name, fallbackName(idx))
@@ -125,8 +132,9 @@ export function createHostSession(options: HostSessionOptions): HostSession {
   const onBye = (from: PeerRef) => {
     const idx = guestAt(from.peerId)
     if (idx < 0) return
-    // Leaving the lobby frees the seat; leaving a game keeps it, so they can come back.
-    replace(idx, started() ? { ...(seats[idx] as Extract<HostSeat, { kind: 'guest' }>), peerId: null } : { kind: 'open', name: '' })
+    // Leaving the lobby removes the seat; leaving a game keeps it, so they can come back.
+    if (started()) replace(idx, { ...(seats[idx] as Extract<HostSeat, { kind: 'guest' }>), peerId: null })
+    else seats = seats.filter((_, i) => i !== idx)
     announce()
   }
 
@@ -176,7 +184,9 @@ export function createHostSession(options: HostSessionOptions): HostSession {
       if (seat?.kind !== 'guest') return false
       banned.add(seat.userId)
       if (seat.peerId) send({ t: 'refused', reason: 'kicked' }, seat.peerId)
-      replace(idx, { kind: 'open', name: started() ? seat.name : '' })
+      // In the lobby the seat goes; during the game it opens for someone else (the player stays).
+      if (started()) replace(idx, { kind: 'open', name: seat.name })
+      else seats = seats.filter((_, i) => i !== idx)
       announce()
       return true
     },
@@ -187,6 +197,12 @@ export function createHostSession(options: HostSessionOptions): HostSession {
       replace(idx, { kind: 'open', name: started() ? seat.name : '' })
       announce()
       return true
+    },
+
+    removeOpenSeats: () => {
+      if (started() || !seats.some((s) => s.kind === 'open')) return
+      seats = seats.filter((s) => s.kind !== 'open')
+      announce() // guests after a removed seat moved up: each learns its new index
     },
 
     playerConfigs: () =>
