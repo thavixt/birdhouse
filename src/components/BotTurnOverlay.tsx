@@ -6,13 +6,13 @@ import { useTranslation } from 'react-i18next'
  * stay usable underneath. It fades in, so short bot turns don't flash.
  * Stacking: above the docked action panel (z-20), below the rules dialog (z-30).
  */
-export default function BotTurnOverlay({ name }: { name: string }) {
+export default function OtherPlayerTurnOverlay({ name }: { name: string }) {
   const { t } = useTranslation()
   return (
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-0 z-1000 flex items-center justify-center bg-stone-900/35 backdrop-blur-sm transition-opacity duration-300 starting:opacity-0"
+      className="pointer-events-none fixed inset-0 z-1000 flex items-center justify-center bg-stone-900/35 transition-opacity duration-300 starting:opacity-0"
     >
       <div className="min-h-36 w-72 flex justify-center items-center gap-3 rounded-xl border border-stone-200 bg-white/95 px-4 py-3 shadow-lg">
         <span className="font-semibold text-stone-800">🐦 {t('panel.botThinkingTitle', { name })}</span>

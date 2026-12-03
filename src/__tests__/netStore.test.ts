@@ -4,6 +4,7 @@ import { HIDDEN_CARD } from '../game/view'
 import { createGuestSession, type GuestSession } from '../net/guest'
 import { createMemoryNetwork, type MemoryNetwork } from '../net/memoryTransport'
 import { useGameStore } from '../store/gameStore'
+import { loadHostedGame, loadJoinedGame } from '../persistence'
 import { setConnector, useNetStore } from '../store/netStore'
 
 /** A minimal in-memory Storage. */
@@ -164,5 +165,134 @@ describe('net store: joining', () => {
     network.flush()
     expect(games().game).toBeNull()
     expect(net().guest?.status).toBe('closed')
+  })
+})
+
+describe('net store: resilience', () => {
+  /** This device's connections, so a test can cut one (a crash or a dead connection). */
+  let mine: { peerId: string }[] = []
+  beforeEach(() => {
+    mine = []
+    setConnector(async () => {
+      const t = network.join('this-device')
+      mine.push(t)
+      return t
+    })
+  })
+  const lastPeer = () => mine[mine.length - 1].peerId
+
+  /** Ann hosts, Bob (another device) joins, the game starts and Ann plays the first turn. */
+  async function hostedGame() {
+    await net().host('Ann', 'abcdefghjk', fallback)
+    const bob = remoteGuest('dev-bob', 'Bob')
+    net().start()
+    network.flush()
+    games().dispatch(chooseAction(games().game!, 0))
+    network.flush()
+    return bob
+  }
+
+  it('the host saves the running game and reopens it after a crash; the guest finds it again', async () => {
+    const bob = await hostedGame()
+    const saved = loadHostedGame()
+    expect(saved).toMatchObject({ roomCode: 'abcdefghjk', botSeats: [] })
+    expect(saved!.game).toEqual(games().game)
+    expect(saved!.seats[1]).toMatchObject({ kind: 'guest', userId: 'dev-bob', peerId: null })
+
+    // The host's page dies: Bob loses the host.
+    network.drop(lastPeer())
+    network.flush()
+    expect(bob.state().status).toBe('hostLost')
+
+    // Reload: fresh stores, the start screen offers the saved game.
+    useGameStore.setState(initialGames, true)
+    useNetStore.setState({ ...initialNet, hostedSave: loadHostedGame() }, true)
+    await net().resumeHosted(fallback)
+    network.flush()
+    expect(net()).toMatchObject({ role: 'host', roomCode: 'abcdefghjk', hostedSave: null })
+    expect(games().game).toEqual(saved!.game)
+    expect(games().online).toMatchObject({ role: 'host', localSeats: [0] })
+    // Bob greeted the new host and is back in seat 1, playing on.
+    expect(bob.state()).toMatchObject({ status: 'playing', you: 1 })
+    expect(bob.sendAction(chooseAction(bob.state().game!, 1))).toBe(true)
+    network.flush()
+    expect(games().game!.currentPlayer).toBe(0)
+  })
+
+  it('a finished game leaves nothing to reopen', async () => {
+    await hostedGame()
+    useGameStore.getState().showOnlineGame({ ...games().game!, phase: 'gameOver' }, games().online!)
+    expect(loadHostedGame()).toBeNull()
+  })
+
+  it('Quit keeps a running hosted game to reopen later', async () => {
+    await hostedGame()
+    games().quit()
+    expect(net().hostedSave?.roomCode).toBe('abcdefghjk')
+    net().discardSaved('hosted')
+    expect(loadHostedGame()).toBeNull()
+  })
+
+  it('a guest remembers the room to rejoin, and forgets it when leaving on purpose', async () => {
+    await net().join('abcdefghjk', 'Bob')
+    expect(loadJoinedGame()).toEqual({ roomCode: 'abcdefghjk', name: 'Bob' })
+    net().leave()
+    expect(loadJoinedGame()).toBeNull()
+  })
+
+  it('the bot covers a missing guest until they are back', async () => {
+    await hostedGame()
+    const bobSeat = net().hostSeats[1]
+    if (bobSeat.kind !== 'guest' || !bobSeat.peerId) throw new Error('Bob is not connected')
+    network.drop(bobSeat.peerId) // Bob's connection dies
+    network.flush()
+    expect(net().hostSeats[1]).toMatchObject({ kind: 'guest', peerId: null })
+
+    net().setBotSeat(1, true)
+    expect(games().online?.botSeats).toEqual([1])
+    expect(loadHostedGame()?.botSeats).toEqual([1])
+
+    const back = remoteGuest('dev-bob', 'Bob') // same device, new connection
+    expect(back.state()).toMatchObject({ status: 'playing', you: 1 })
+    expect(net().botSeats).toEqual([])
+    expect(games().online?.botSeats).toEqual([])
+  })
+
+  it('reconnecting as host keeps the game and the guests', async () => {
+    const bob = await hostedGame()
+    const game = games().game
+    await net().reconnect()
+    network.flush()
+    expect(games().game).toBe(game)
+    expect(net().role).toBe('host')
+    expect(bob.state()).toMatchObject({ status: 'playing', you: 1 })
+    expect(bob.sendAction(chooseAction(bob.state().game!, 1))).toBe(true)
+    network.flush()
+    expect(games().game!.currentPlayer).toBe(0)
+  })
+
+  it('reconnecting as guest keeps the game on screen and gets it back from the host', async () => {
+    const { createHostSession } = await import('../net/host')
+    const { createGame } = await import('../game/setup')
+    let game: ReturnType<typeof createGame> | null = null
+    const host = createHostSession({
+      transport: network.join('dev-host'),
+      seats: [{ kind: 'host', name: 'Hana' }],
+      getGame: () => game,
+      apply: () => null,
+    })
+    await net().join('abcdefghjk', 'Bob')
+    network.flush()
+    host.removeOpenSeats()
+    game = createGame(1, host.playerConfigs()!)
+    host.sync()
+    network.flush()
+    const before = games().game
+    expect(before).not.toBeNull()
+
+    await net().reconnect()
+    expect(games().game).toBe(before) // still on screen while reconnecting
+    network.flush()
+    expect(net().guest).toMatchObject({ status: 'playing', you: 1 })
   })
 })

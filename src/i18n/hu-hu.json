@@ -553,6 +553,18 @@
     "codeTitle": "Kód",
     "copyCode": "Kód másolása",
     "roomForMore_one": "Még {{count}} hely: a linket megnyitó barátok itt jelennek meg…",
-    "roomForMore_other": "Még {{count}} hely: a linket megnyitó barátok itt jelennek meg…"
+    "roomForMore_other": "Még {{count}} hely: a linket megnyitó barátok itt jelennek meg…",
+    "resumeHostedTitle": "Általad indított online játék",
+    "resumeHostedDetails": "{{round}}. kör / 4 · {{players}} · kód: {{code}}",
+    "rejoinTitle": "Online játék, amihez csatlakoztál",
+    "rejoinDetails": "{{name}} néven · kód: {{code}}",
+    "rejoin": "Visszacsatlakozás",
+    "discard": "Játék elfelejtése",
+    "reconnect": "Újrakapcsolódás",
+    "seatFreed": "{{name}} helye szabad: bárki elfoglalhatja a linkkel vagy a kóddal.",
+    "botPlaying": "Addig a gép játszik helyette.",
+    "botStart": "Játsszon a gép",
+    "botStop": "Gép leállítása",
+    "botSeatHint": "A gép lép {{name}} helyett, amíg valaki vissza nem ül a helyére."
   }
 }

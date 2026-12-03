@@ -5,6 +5,7 @@ import type { PlayerConfig } from '../game/types'
 import { loadLeaderboard, loadTutorialEnabled, saveTutorialEnabled } from '../persistence'
 import Leaderboard from './Leaderboard'
 import OnlinePlay from './OnlinePlay'
+import OnlineResume from './OnlineResume'
 import PlayerSetupRow from './PlayerSetupRow'
 import ScreenControls from './ScreenControls'
 import ToggleSwitch from './ui/ToggleSwitch'
@@ -111,6 +112,8 @@ export default function StartScreen() {
             </button>
           </section>
         )}
+
+        <OnlineResume />
 
         <div className="flex flex-col gap-2">
           <p className='text-sm text-stone-600'>{t('start.howToPlay')}</p>

@@ -8,9 +8,18 @@ import type { GameAction } from '../game/types'
 import { createGuestSession, type GuestSession, type GuestState } from '../net/guest'
 import { createHostSession, type HostSeat, type HostSession } from '../net/host'
 import { useNetLog } from '../net/netLog'
+import type { HostedGame, JoinedGame } from '../net/onlineSave'
 import { readJoinCode } from '../net/roomCode'
 import type { NetEvent, Transport } from '../net/transport'
-import { saveOnlineName } from '../persistence'
+import {
+  clearHostedGame,
+  clearJoinedGame,
+  loadHostedGame,
+  loadJoinedGame,
+  saveHostedGame,
+  saveJoinedGame,
+  saveOnlineName,
+} from '../persistence'
 import { useGameStore, type OnlineGame } from './gameStore'
 
 /** Opens the connection for a room. The real one lazy-loads Trystero; tests pass a memory network. */
@@ -32,6 +41,12 @@ function debugEvents(): ((event: NetEvent) => void) | undefined {
 /** A seat the host can add in the lobby. */
 export type AddableSeat = { kind: 'open' | 'bot' | 'local'; name: string }
 
+/** Names for seats without one; the UI passes a translated "Player N". */
+export type FallbackName = (seat: number) => string
+
+/** Backgrounded longer than this, the connections are likely dead (phones suspend WebRTC): reconnect. */
+export const WAKE_RECONNECT_MS = 10_000
+
 export type NetStore = {
   role: 'host' | 'guest' | null
   roomCode: string | null
@@ -42,13 +57,26 @@ export type NetStore = {
   failed: boolean
   /** Host: the line-up. */
   hostSeats: readonly HostSeat[]
+  /** Host: guest (or freed) seats the host's bot plays while nobody is there. */
+  botSeats: number[]
   /** Guest: the session as the host describes it. */
   guest: GuestState | null
+  /** An online game this device hosted, saved, to reopen (start screen). */
+  hostedSave: HostedGame | null
+  /** An online game this device joined, to rejoin (start screen). */
+  joinedSave: JoinedGame | null
 
   openJoin: (code: string | null) => void
   /** Creates a room with the host in seat 0; friends get seats as they join (up to 4). */
-  host: (name: string, roomCode: string, fallbackName: (seat: number) => string) => Promise<void>
+  host: (name: string, roomCode: string, fallbackName: FallbackName) => Promise<void>
   join: (roomCode: string, name: string) => Promise<void>
+  /** Reopens the saved hosted game in the same room; guests find it again by themselves. */
+  resumeHosted: (fallbackName: FallbackName) => Promise<void>
+  /** Joins the saved joined game's room again, with the same name. */
+  rejoin: () => Promise<void>
+  discardSaved: (which: 'hosted' | 'joined') => void
+  /** Drops the connection and opens a new one, keeping the game and the seats. */
+  reconnect: () => Promise<void>
 
   // ---- host lobby
   /** Renames a seat on this device (the host's own, a local player or a bot). */
@@ -59,15 +87,20 @@ export type NetStore = {
   release: (idx: number) => void
   /** Starts the game with whoever has joined (seats nobody took are dropped). */
   start: (tutorial?: boolean) => void
+  /** Host, during the game: the bot plays a missing guest's seat (until they come back). */
+  setBotSeat: (idx: number, on: boolean) => void
 
   /** Leaves the room (host: ends it for everyone). */
   leave: () => void
 }
 
 // The live session. Not store state: plain objects with connections inside.
+let transport: Transport | null = null
 let hostSession: HostSession | null = null
 let guestSession: GuestSession | null = null
 let unsubscribeGame: (() => void) | null = null
+let guestName = ''
+let fallbackNameFn: FallbackName = (i) => `Player ${i + 1}`
 
 const initialJoin = () => (typeof location === 'undefined' ? null : readJoinCode(location.hash))
 
@@ -81,13 +114,94 @@ function applyGuestAction(action: GameAction) {
   return null
 }
 
+const isLocalSeat = (s: HostSeat) => s.kind === 'host' || s.kind === 'local'
+
+/** Seats are saved and restored without live connections. */
+const disconnected = (seats: readonly HostSeat[]): HostSeat[] => seats.map((s) => (s.kind === 'guest' ? { ...s, peerId: null } : s))
+
 export const useNetStore = create<NetStore>()((set, get) => {
   const leaveHook = () => get().leave()
+
+  /** Opens the connection; false (and `failed`) if it couldn't. */
+  const open = async (roomCode: string): Promise<boolean> => {
+    try {
+      transport = await connector(roomCode, debugEvents())
+      return true
+    } catch (err) {
+      gameLog('warn', `Online: could not connect to room ${roomCode}`, err)
+      set({ connecting: false, failed: true })
+      return false
+    }
+  }
+
+  /** Drops the connection without telling anyone (a reconnect, or a new room replacing it). */
+  const dropConnection = () => {
+    unsubscribeGame?.()
+    unsubscribeGame = null
+    void transport?.leave()
+    transport = null
+    hostSession = null
+    guestSession = null
+  }
+
+  // ---- host
+
+  /** Host: the session (room, seats, game) for a reload. A finished game has nothing to resume. */
+  const persistHosted = () => {
+    const { roomCode, botSeats } = get()
+    const game = useGameStore.getState().game
+    if (!hostSession || !roomCode || !game) return
+    if (game.phase === 'gameOver') clearHostedGame()
+    else saveHostedGame({ roomCode, seats: disconnected(hostSession.seats()), botSeats, game })
+  }
+
+  const onlineHost = (seats: readonly HostSeat[], botSeats: number[]): OnlineGame => ({
+    role: 'host',
+    localSeats: seats.flatMap((s, i) => (isLocalSeat(s) ? [i] : [])),
+    botSeats,
+    leave: leaveHook,
+  })
+
+  const setBotSeats = (botSeats: number[]) => {
+    set({ botSeats })
+    useGameStore.getState().updateOnline({ botSeats })
+    persistHosted()
+  }
+
+  /** Host: a session over the open connection, with these seats (lobby or a game in progress). */
+  const startHostSession = (roomCode: string, seats: HostSeat[]) => {
+    const session = createHostSession({
+      transport: transport!,
+      seats,
+      getGame: () => useGameStore.getState().game,
+      apply: applyGuestAction,
+      onSeatsChange: (next) => {
+        set({ hostSeats: [...next] })
+        // A player who is back (or a newcomer in a freed seat) takes over from the bot.
+        const { botSeats } = get()
+        const back = botSeats.filter((i) => next[i]?.kind === 'guest' && next[i].peerId !== null)
+        if (back.length > 0) setBotSeats(botSeats.filter((i) => !back.includes(i)))
+        else persistHosted()
+      },
+      fallbackName: (i) => fallbackNameFn(i),
+    })
+    hostSession = session
+    // Every change of the game (our moves, guests' moves, bots, a rematch) goes to the guests.
+    unsubscribeGame = useGameStore.subscribe((s, prev) => {
+      if (s.game === prev.game) return
+      session.sync()
+      persistHosted()
+    })
+    set({ role: 'host', roomCode, connecting: false, hostSeats: [...session.seats()] })
+  }
+
+  // ---- guest
 
   /** Guest: follow the host's game in the game store. */
   const onGuestChange = (state: GuestState) => {
     set({ guest: state })
     const games = useGameStore.getState()
+    if (state.status === 'refused' || state.status === 'closed' || state.game?.phase === 'gameOver') clearJoinedGame()
     if (state.game && state.you !== null && (state.status === 'playing' || state.status === 'hostLost')) {
       const you = state.you
       const online: OnlineGame = { role: 'guest', localSeats: [you], send: (action) => void guestSession?.sendAction(action), leave: leaveHook }
@@ -99,6 +213,11 @@ export const useNetStore = create<NetStore>()((set, get) => {
     }
   }
 
+  const startGuestSession = (roomCode: string) => {
+    guestSession = createGuestSession({ transport: transport!, name: guestName, onChange: onGuestChange })
+    set({ role: 'guest', roomCode, connecting: false, guest: guestSession.state() })
+  }
+
   return {
     role: null,
     roomCode: null,
@@ -106,54 +225,77 @@ export const useNetStore = create<NetStore>()((set, get) => {
     connecting: false,
     failed: false,
     hostSeats: [],
+    botSeats: [],
     guest: null,
+    hostedSave: loadHostedGame(),
+    joinedSave: loadJoinedGame(),
 
     openJoin: (code) => set({ pendingJoin: code, failed: false }),
 
     host: async (name, roomCode, fallbackName) => {
       if (get().role || get().connecting) return
       set({ connecting: true, failed: false })
-      let transport: Transport
-      try {
-        transport = await connector(roomCode, debugEvents())
-      } catch (err) {
-        gameLog('warn', 'Online: could not open a room', err)
-        set({ connecting: false, failed: true })
-        return
-      }
+      if (!(await open(roomCode))) return
+      fallbackNameFn = fallbackName
       saveOnlineName(name)
-      const session = createHostSession({
-        transport,
-        seats: [{ kind: 'host', name }],
-        getGame: () => useGameStore.getState().game,
-        apply: applyGuestAction,
-        onSeatsChange: (seats) => set({ hostSeats: [...seats] }),
-        fallbackName,
-      })
-      hostSession = session
-      // Every change of the game (our moves, guests' moves, bots, a rematch) goes to the guests.
-      unsubscribeGame = useGameStore.subscribe((s, prev) => {
-        if (s.game !== prev.game) session.sync()
-      })
+      // A new hosted game replaces the saved one once it starts.
+      set({ botSeats: [] })
+      startHostSession(roomCode, [{ kind: 'host', name }])
       gameLog('info', `Online: hosting room ${roomCode}`)
-      set({ role: 'host', roomCode, connecting: false, hostSeats: [...session.seats()] })
     },
 
     join: async (roomCode, name) => {
       if (get().role || get().connecting) return
       set({ connecting: true, failed: false, pendingJoin: null })
-      let transport: Transport
-      try {
-        transport = await connector(roomCode, debugEvents())
-      } catch (err) {
-        gameLog('warn', 'Online: could not join a room', err)
-        set({ connecting: false, failed: true, pendingJoin: roomCode })
+      if (!(await open(roomCode))) {
+        set({ pendingJoin: roomCode })
         return
       }
+      guestName = name
       saveOnlineName(name)
-      guestSession = createGuestSession({ transport, name, onChange: onGuestChange })
+      saveJoinedGame({ roomCode, name })
+      startGuestSession(roomCode)
+      set({ joinedSave: null })
       gameLog('info', `Online: joining room ${roomCode} as ${name}`)
-      set({ role: 'guest', roomCode, connecting: false, guest: guestSession.state() })
+    },
+
+    resumeHosted: async (fallbackName) => {
+      const saved = get().hostedSave
+      if (!saved || get().role || get().connecting) return
+      set({ connecting: true, failed: false })
+      if (!(await open(saved.roomCode))) return
+      fallbackNameFn = fallbackName
+      set({ botSeats: saved.botSeats, hostedSave: null })
+      startHostSession(saved.roomCode, disconnected(saved.seats))
+      useGameStore.getState().showOnlineGame(saved.game, onlineHost(saved.seats, saved.botSeats))
+      gameLog('info', `Online: reopened hosted room ${saved.roomCode} (round ${saved.game.round})`)
+    },
+
+    rejoin: async () => {
+      const saved = get().joinedSave
+      if (saved) await get().join(saved.roomCode, saved.name)
+    },
+
+    discardSaved: (which) => {
+      if (which === 'hosted') {
+        clearHostedGame()
+        set({ hostedSave: null })
+      } else {
+        clearJoinedGame()
+        set({ joinedSave: null })
+      }
+    },
+
+    reconnect: async () => {
+      const { role, roomCode } = get()
+      if (!role || !roomCode || get().connecting) return
+      gameLog('info', `Online: reconnecting to room ${roomCode}`)
+      const seats = hostSession ? disconnected(hostSession.seats()) : null
+      dropConnection()
+      set({ connecting: true, failed: false })
+      if (!(await open(roomCode))) return
+      if (role === 'host' && seats) startHostSession(roomCode, seats)
+      else startGuestSession(roomCode)
     },
 
     renameSeat: (idx, name) => {
@@ -169,24 +311,67 @@ export const useNetStore = create<NetStore>()((set, get) => {
       hostSession?.removeOpenSeats()
       const players = hostSession?.playerConfigs()
       if (!hostSession || !players) return
-      const localSeats = hostSession.seats().flatMap((s, i) => (s.kind === 'host' || s.kind === 'local' ? [i] : []))
-      useGameStore.getState().newGame(players, tutorial, { role: 'host', localSeats, leave: leaveHook })
+      set({ botSeats: [] })
+      useGameStore.getState().newGame(players, tutorial, onlineHost(hostSession.seats(), []))
+      persistHosted()
+    },
+
+    setBotSeat: (idx, on) => {
+      const seat = get().hostSeats[idx]
+      if (!seat || (seat.kind !== 'guest' && seat.kind !== 'open')) return
+      const { botSeats } = get()
+      if (on === botSeats.includes(idx)) return
+      setBotSeats(on ? [...botSeats, idx] : botSeats.filter((i) => i !== idx))
     },
 
     leave: () => {
-      if (!get().role && !get().pendingJoin) return
-      gameLog('info', `Online: left room ${get().roomCode ?? get().pendingJoin}`)
-      unsubscribeGame?.()
-      unsubscribeGame = null
+      const { role, roomCode, pendingJoin } = get()
+      if (!role && !pendingJoin) return
+      gameLog('info', `Online: left room ${roomCode ?? pendingJoin}`)
+      // Leaving on purpose: a guest forgets the room; a host keeps a running game to reopen later.
+      if (role === 'guest') clearJoinedGame()
       const host = hostSession
       const guest = guestSession
+      unsubscribeGame?.()
+      unsubscribeGame = null
       hostSession = null
       guestSession = null
+      transport = null
       host?.close()
       guest?.leave()
       // Drop the invite from the address bar, so a reload doesn't join again.
       if (typeof location !== 'undefined' && readJoinCode(location.hash)) history.replaceState(null, '', location.pathname + location.search)
-      set({ role: null, roomCode: null, pendingJoin: null, connecting: false, failed: false, hostSeats: [], guest: null })
+      set({
+        role: null,
+        roomCode: null,
+        pendingJoin: null,
+        connecting: false,
+        failed: false,
+        hostSeats: [],
+        botSeats: [],
+        guest: null,
+        hostedSave: role === 'host' ? loadHostedGame() : get().hostedSave,
+      })
     },
   }
 })
+
+/**
+ * Phones suspend a backgrounded page and its WebRTC connections. Coming back after a while,
+ * reconnect rather than wait for connections that are gone. Call once at startup.
+ */
+export function reconnectOnWake(): () => void {
+  let hiddenAt: number | null = null
+  const onVisibility = () => {
+    if (document.visibilityState === 'hidden') {
+      hiddenAt = Date.now()
+      return
+    }
+    const away = hiddenAt === null ? 0 : Date.now() - hiddenAt
+    hiddenAt = null
+    const { role, guest, reconnect } = useNetStore.getState()
+    if (role && (away >= WAKE_RECONNECT_MS || guest?.status === 'hostLost')) void reconnect()
+  }
+  document.addEventListener('visibilitychange', onVisibility)
+  return () => document.removeEventListener('visibilitychange', onVisibility)
+}

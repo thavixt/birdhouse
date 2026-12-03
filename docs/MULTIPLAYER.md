@@ -1,7 +1,7 @@
 # Multiplayer — online play by link
 
-> Status: **steps 1–4 done**: you can host, join (link or code) and play a whole online game.
-> Next: step 5 (resilience: host resume, reconnect on wake, handing a seat to a bot).
+> Status: **steps 1–5 done**: host, join (link or code), play, and recover from reloads and
+> dropped connections. Next: step 6 (polish: Rules section, tutorial online, real-network testing).
 > `AGENTS.md` (Conventions, Players, Project structure) and mark the backlog row done.
 
 ## Goal
@@ -251,10 +251,11 @@ Pure, in `src/game/view.ts` (it only knows `GameState`). It returns a `GameState
 - **`showOnlineGame(game, online)`** (guest) puts the host's view on screen and records the
   winners when it turns to game over; **`endOnline()`** clears an online game without the
   Quit hook (the host ended it). **`quit`** calls `online.leave()`.
-- **Not saved:** online games are never written to `birdhouse.savedGame` (and
-  `saveWhenLeaving` skips them), so Continue never offers one as a local game. Host resume is
-  step 5.
-- **Bot turns** (`App.tsx`) run only offline or on the host.
+- **Saving:** online games are never written to `birdhouse.savedGame` (and
+  `saveWhenLeaving` skips them), so Continue never offers one as a local game. The net store
+  saves them separately instead (see "Disconnects and resuming").
+- **Bot turns** (`App.tsx`) run only offline or on the host, for bot players and for
+  `online.botSeats` (missing guests the host's bot covers; `updateOnline` changes them).
 - **Leaderboard:** every device records the human winners at game over.
 - **Tutorial:** off for online games for now.
 - **`netStore`** (`src/store/netStore.ts`): `role`, `roomCode`, `pendingJoin` (from a
@@ -266,14 +267,15 @@ Pure, in `src/game/view.ts` (it only knows `GameState`). It returns a `GameState
 
 ## Disconnects and resuming
 
-| Situation                   | What happens                                                                                                                                                                                                            |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Guest drops (tab closed, network) | Their seat shows "disconnected". If it's their turn the game waits. The host can **hand the seat to a bot** (one click; reversible when they return). They rejoin by opening the link again and get their seat back. |
-| Guest reloads               | Same as rejoining: the hash is still in the URL.                                                                                                                                                                        |
-| Host drops or reloads       | Guests see "Host disconnected — waiting…" and keep trying. On reload the host's start screen offers **Continue hosted game**, which rejoins the same room; guests reconnect automatically.                              |
-| Host quits on purpose       | Guests get `closed` and return to the start screen. The game stays saved on the host as a hosted game.                                                                                                                  |
-| Phone sleeps / app switched | WebRTC connections usually die in the background. Treated as a drop; reconnect on `visibilitychange` → visible.                                                                                                          |
-| Can't connect at all        | After ~20 s without a host: "Couldn't reach the host. Some networks block direct connections." with Retry.                                                                                                              |
+| Situation | What happens |
+| --- | --- |
+| Guest drops (tab closed, network) | Their seat shows "Disconnected" and the game waits on their turn. The host's status card offers **Let the bot play** (the host's bot plays that seat's turns until someone is back in it, then stops by itself) and **Free the seat** (anyone with the link or code can take it over, keeping the player's name and cards). They come back with the link, the code, or **Rejoin** and get their seat back (`userId`). |
+| Guest reloads | The start screen's **Online game you joined** card (`birdhouse.joinedGame`: room + name) → **Rejoin**. With a `#join=` link still in the address bar, the join screen opens directly. |
+| Host drops or reloads | Guests see "The host disconnected. Waiting…". The host's game is saved after every change (`birdhouse.hostedGame`: room, seats, bot seats, full game; `src/net/onlineSave.ts`); the start screen's **Online game you host** card → **Continue** reopens the same room, and guests find it again by themselves (they greet every new peer). Checked over real Trystero: guest back within ~1 s. |
+| Host quits on purpose | Guests get `closed` (and forget the room). The host keeps the save and can still **Continue**; guests then join again with the code and get their seats back. |
+| Phone sleeps / app switched | After ≥ 10 s in the background (`WAKE_RECONNECT_MS`), or if the host was lost, coming back drops the connection and opens a new one (`reconnectOnWake`, from `main.tsx`). The game stays on screen meanwhile. A **Reconnect** button in the status card does the same by hand. |
+| Can't connect at all | After 20 s without the host the join screen explains that some networks block direct connections. |
+| Different app versions | `hello` carries the protocol and save versions; a mismatch is refused with "Reload the page to update". The online saves carry both versions too and are dropped when either changes. |
 
 ## UI and text
 
@@ -364,7 +366,8 @@ protocol messages too (tag, action type, `#move`).
 4. ✅ **In game:** guest `dispatch`, `turnView` / handoff / bot changes, waiting and sending
    states. Checked end to end over real Trystero (two Chromium contexts, 2026-12-03): host,
    join by typed code, start, a move each way.
-5. **Resilience:** disconnect handling, host resume, reconnect on wake, version refusal.
+5. ✅ **Resilience:** host resume, guest rejoin, reconnect on wake and by hand, bot covers a
+   missing guest, version refusal. Host reload + guest reload checked over real Trystero.
 6. **Polish:** texts in both languages, Rules section, debug logs, `AGENTS.md` update, bundle
    check (Trystero stays out of the main chunks).
 

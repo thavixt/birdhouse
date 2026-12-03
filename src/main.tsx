@@ -4,8 +4,10 @@ import './index.css'
 import './i18n'
 import App from './App.tsx'
 import { initDebugLogging } from './debug'
+import { reconnectOnWake } from './store/netStore'
 
 initDebugLogging()
+reconnectOnWake()
 
 // Dev-only tools: the condition is `false` in production builds, so the import is dropped.
 const DevCardGallery = import.meta.env.VITE_SHOW_BIRDS_COLLECTIONS ? lazy(() => import('./components/DevCardGallery')) : null

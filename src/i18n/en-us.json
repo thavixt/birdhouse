@@ -553,6 +553,18 @@
     "codeTitle": "Code",
     "copyCode": "Copy code",
     "roomForMore_one": "Room for {{count}} more: friends who open the link join here…",
-    "roomForMore_other": "Room for {{count}} more: friends who open the link join here…"
+    "roomForMore_other": "Room for {{count}} more: friends who open the link join here…",
+    "resumeHostedTitle": "Online game you host",
+    "resumeHostedDetails": "Round {{round}} / 4 · {{players}} · code {{code}}",
+    "rejoinTitle": "Online game you joined",
+    "rejoinDetails": "As {{name}} · code {{code}}",
+    "rejoin": "Rejoin",
+    "discard": "Forget this game",
+    "reconnect": "Reconnect",
+    "seatFreed": "{{name}}’s seat is free: anyone with the link or code can take it.",
+    "botPlaying": "The bot is playing for now.",
+    "botStart": "Let the bot play",
+    "botStop": "Stop the bot",
+    "botSeatHint": "The bot plays {{name}}’s turns until someone is back in the seat."
   }
 }

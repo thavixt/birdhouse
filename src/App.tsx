@@ -44,7 +44,8 @@ function App() {
   useEffect(() => {
     if (!game || game.phase !== 'playing' || online?.role === 'guest') return
     const idx = game.currentPlayer
-    if (game.players[idx].kind !== 'bot') return
+    // Online, the host's bot also covers seats of players who are away.
+    if (game.players[idx].kind !== 'bot' && !online?.botSeats?.includes(idx)) return
     const timer = setTimeout(() => dispatch(chooseAction(game, idx)), botDelay())
     return () => clearTimeout(timer)
   }, [game, online, dispatch])

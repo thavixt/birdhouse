@@ -4,6 +4,14 @@ import { addEntries, parseLeaderboard, winnersOf, type LeaderboardEntry } from '
 import { gameLog } from './game/logger'
 import { deserializeGame, SAVE_VERSION, serializeGame } from './game/save'
 import type { GameState } from './game/types'
+import {
+  deserializeHostedGame,
+  deserializeJoinedGame,
+  serializeHostedGame,
+  serializeJoinedGame,
+  type HostedGame,
+  type JoinedGame,
+} from './net/onlineSave'
 
 const KEY = 'birdhouse.savedGame'
 
@@ -180,5 +188,60 @@ export function saveLogOpen(open: boolean): void {
     localStorage.setItem(LOG_OPEN_KEY, open ? '1' : '0')
   } catch {
     // not remembered; harmless
+  }
+}
+
+// ------------------------------------------------------------------ online games (docs/MULTIPLAYER.md)
+
+const HOSTED_KEY = 'birdhouse.hostedGame'
+const JOINED_KEY = 'birdhouse.joinedGame'
+
+/** The online game this device hosts, to reopen after a reload; null if none or invalid. */
+export function loadHostedGame(): HostedGame | null {
+  try {
+    return deserializeHostedGame(localStorage.getItem(HOSTED_KEY))
+  } catch {
+    return null
+  }
+}
+
+export function saveHostedGame(hosted: HostedGame): void {
+  try {
+    localStorage.setItem(HOSTED_KEY, serializeHostedGame(hosted))
+  } catch (e) {
+    gameLog('warn', 'Could not save the hosted game (storage unavailable or full)', e)
+  }
+}
+
+export function clearHostedGame(): void {
+  try {
+    localStorage.removeItem(HOSTED_KEY)
+  } catch {
+    // nothing to clear
+  }
+}
+
+/** The online game this device joined as a guest, to rejoin after a reload; null if none. */
+export function loadJoinedGame(): JoinedGame | null {
+  try {
+    return deserializeJoinedGame(localStorage.getItem(JOINED_KEY))
+  } catch {
+    return null
+  }
+}
+
+export function saveJoinedGame(joined: JoinedGame): void {
+  try {
+    localStorage.setItem(JOINED_KEY, serializeJoinedGame(joined))
+  } catch {
+    // can't offer Rejoin after a reload; the link or code still works
+  }
+}
+
+export function clearJoinedGame(): void {
+  try {
+    localStorage.removeItem(JOINED_KEY)
+  } catch {
+    // nothing to clear
   }
 }

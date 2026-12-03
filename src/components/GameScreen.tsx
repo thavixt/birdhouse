@@ -16,7 +16,7 @@ import { useCardDrag } from '../hooks/useCardDrag'
 import { useGame, useGameStore, useTurnView } from '../store/gameStore'
 import ActionPanel from './ActionPanel'
 import Board from './Board'
-import BotTurnOverlay from './BotTurnOverlay'
+import OtherPlayerTurnOverlay from './BotTurnOverlay'
 import CardTray from './CardTray'
 import DragPreview from './DragPreview'
 import DropZone from './DropZone'
@@ -87,7 +87,7 @@ export default function GameScreen() {
       )}
       {/* Bots, and online the players on other devices: "… is thinking" while they move. */}
       {!handoff && state.phase === 'playing' && !isLocalHuman(state, current, online?.localSeats ?? null) && (
-        <BotTurnOverlay name={state.players[current].name} />
+        <OtherPlayerTurnOverlay name={state.players[current].name} />
       )}
       {handoff && <HandoffOverlay name={viewed.name} onQuit={quit} onReady={revealHand} />}
       <main inert={handoff} className="min-h-screen bg-linear-to-b from-stone-100 to-emerald-200 p-2 text-stone-900 sm:p-3 md:p-4 select-none">

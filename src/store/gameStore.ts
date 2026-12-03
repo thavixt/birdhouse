@@ -30,6 +30,8 @@ export type OnlineGame = {
   localSeats: number[]
   /** Guest only: sends an action to the host instead of running the engine. */
   send?: (action: GameAction) => void
+  /** Host only: other devices' seats the host's bot plays while their player is away. */
+  botSeats?: number[]
   /** Leaves the session (Quit). */
   leave: () => void
 }
@@ -67,6 +69,8 @@ export type GameStore = {
   showOnlineGame: (game: GameState, online: OnlineGame) => void
   /** Online session over (host left, or we were refused): back to the start screen, no Quit hook. */
   endOnline: () => void
+  /** Changes the online settings of the game on screen (e.g. which seats the bot covers). */
+  updateOnline: (patch: Partial<OnlineGame>) => void
 
   // ---- turn UI
   setDraft: (draft: Draft) => void
@@ -183,6 +187,11 @@ export const useGameStore = create<GameStore>()((set, get) => {
     },
 
     endOnline: () => set({ game: null, online: null, tutorial: false, ...FRESH_TURN }),
+
+    updateOnline: (patch) => {
+      const { online } = get()
+      if (online) set({ online: { ...online, ...patch } })
+    },
 
     setDraft: (draft) => {
       const { game, draft: current } = get()

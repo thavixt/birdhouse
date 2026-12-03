@@ -232,9 +232,12 @@ Results are under the repository's **Actions** tab.
   Dismissing it stores `'1'`, so it never shows again (`hasSeenWelcome` / `markWelcomeSeen`).
 - **Log card** (`birdhouse.logOpen`): the game log card collapses from its heading; open or
   closed is remembered (`loadLogOpen` / `saveLogOpen`).
-- **Online name** (`birdhouse.onlineName`): the name last used to host or join online. Online
-  games themselves are not saved yet (see `docs/MULTIPLAYER.md`). Trystero keeps its own
-  identity key in IndexedDB.
+- **Online name** (`birdhouse.onlineName`): the name last used to host or join online.
+- **Online games** (`birdhouse.hostedGame`, `birdhouse.joinedGame`; format in
+  `src/net/onlineSave.ts`): the host saves its running online game (room, seats, full game) to
+  reopen after a reload; a guest saves only the room and its name, to rejoin. Both are offered
+  on the start screen (`OnlineResume`). Online games never use `birdhouse.savedGame`. Trystero
+  keeps its own identity key in IndexedDB.
 - `src/persistence.ts` is the only code touching storage; every call is wrapped in
   try/catch so the game still works when storage is unavailable.
 
@@ -345,7 +348,7 @@ src/
     GameSidebar.tsx        // game screen side column: players, action panel, bird info, log
     WelcomeOverlay.tsx     // one-time welcome on the first visit (see "Persistence")
     OnlinePlay.tsx, OnlineLobby.tsx, JoinScreen.tsx, OnlineScreen.tsx, OnlineSeatRow.tsx,
-    OnlineStatus.tsx       // online play UI (docs/MULTIPLAYER.md)
+    OnlineStatus.tsx, OnlineResume.tsx  // online play UI (docs/MULTIPLAYER.md)
     DevMultiplayerDebug.tsx // dev-only online message inspector (VITE_MULTIPLAYER_DEBUG)
     BotTurnOverlay.tsx     // see-through "bot is thinking" cover with a spinner
     DragSource.tsx, DropZone.tsx, DragPreview.tsx  // drag and drop (see "Drag and drop")
