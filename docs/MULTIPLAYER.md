@@ -1,7 +1,7 @@
 # Multiplayer — online play by link
 
-> Status: **steps 1–5 done**: host, join (link or code), play, and recover from reloads and
-> dropped connections. Next: step 6 (polish: Rules section, tutorial online, real-network testing).
+> Status: **all six steps done** on the `multiplayer` branch. Still open: playing on real
+> devices across different networks (see "Acceptance criteria").
 > `AGENTS.md` (Conventions, Players, Project structure) and mark the backlog row done.
 
 ## Goal
@@ -292,7 +292,7 @@ Pure, in `src/game/view.ts` (it only knows `GameState`). It returns a `GameState
 
 `DevMultiplayerDebug.tsx` shows every message of the session, for debugging. Like the card
 gallery (`DevCardGallery`) it is mounted from `main.tsx` and lazy-loaded, behind the
-`VITE_MULTIPLAYER_DEBUG` env flag (set it in `.env.development` or `.env.local`, not `.env`,
+`VITE_MULTIPLAYER_DEBUG` env flag (set it in `.env.development.local`, not `.env` or `.env.local`,
 which also applies to `npm run build`).
 
 - An "📡 Net · *n*" button (top-left, next to "🃏 Cards") opens a panel. It shows while
@@ -368,21 +368,37 @@ protocol messages too (tag, action type, `#move`).
    join by typed code, start, a move each way.
 5. ✅ **Resilience:** host resume, guest rejoin, reconnect on wake and by hand, bot covers a
    missing guest, version refusal. Host reload + guest reload checked over real Trystero.
-6. **Polish:** texts in both languages, Rules section, debug logs, `AGENTS.md` update, bundle
-   check (Trystero stays out of the main chunks).
+6. ✅ **Polish:** "Playing online" section in the Rules dialog (`rules.online.*`), the tutorial
+   online (each device's own switch: the host's when starting, a guest's when the game first
+   shows; resumed games skip it), debug log lines (guest status changes, rejected moves, host
+   seat changes, bot seats), `AGENTS.md`, bundle check (below).
 
 ## Acceptance criteria
 
 - [ ] A game with the host and two guests on separate devices plays to the score screen.
-- [ ] Guests never receive another player's hand or the deck order (checked by test and
-      in the browser's devtools).
-- [ ] A guest who reloads mid-game rejoins their seat; a host who reloads resumes the room.
-- [ ] Solo, vs-computer and hot-seat games behave exactly as before and never load Trystero.
-- [ ] `npm run test`, `npm run build` and `npm run lint` pass.
+      Covered by the full simulated online game (host, two guests, a bot; memory transport) and
+      by host + 1–3 guests over real Trystero in separate browser contexts on one machine.
+      **Still to do by hand:** real phones on different networks (Wi-Fi ↔ mobile data), and a
+      phone that sleeps mid-game.
+- [x] Guests never receive another player's hand or the deck order: `viewFor` tests, and a
+      `state` payload read in the guest's message inspector (other hand `?`, deck all `?`,
+      `rngState` 0).
+- [x] A guest who reloads mid-game rejoins their seat; a host who reloads resumes the room
+      (over real Trystero; the guest is back within ~1 s of the host's Continue).
+- [x] Solo, vs-computer and hot-seat games behave as before (all earlier tests unchanged) and
+      never load Trystero (a solo game in the browser: 0 Trystero requests). Bundle: Trystero
+      is the lazy `transport-*.js` (54 kB gzipped); `vendor-*.js` is the same size as before
+      multiplayer.
+- [x] `npm run test`, `npm run build` and `npm run lint` pass.
 
 ## Open questions
 
-- Is the public Nostr signaling fast and reliable enough? (Answered by step 1.)
+- Is the public Nostr signaling fast and reliable enough? Fine so far (handshake ~1 s); needs
+  the real-network test above. If it isn't, try Trystero's torrent or MQTT strategy (one import).
 - Should a guest be allowed to leave a running game for good, turning their seat into a bot
-  automatically?
-- Should the host get a turn timer for absent players, or is "hand to a bot" enough?
+  automatically? (Today the host decides: Let the bot play / Free the seat.)
+- Should the host get a turn timer for absent players, or is "Let the bot play" enough?
+- Should Quit as host keep the guests waiting (like a crash) instead of ending the session, so
+  they come back without the code when the host continues?
+- Users without TURN-capable networks can't play together; a TURN server would fix that but is
+  a server of our own.

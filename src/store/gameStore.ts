@@ -65,8 +65,11 @@ export type GameStore = {
   quit: () => void
   /** Applies a game action through the engine; saves, and records winners once the game ends. A guest sends it to the host instead. */
   dispatch: (action: GameAction) => void
-  /** Guest: shows the game the host sent (our view of it). */
-  showOnlineGame: (game: GameState, online: OnlineGame) => void
+  /**
+   * Shows an online game: a guest's view from the host, or the host's resumed game.
+   * `tutorial` applies when it first comes on screen (the tour only runs on a first turn).
+   */
+  showOnlineGame: (game: GameState, online: OnlineGame, tutorial?: boolean) => void
   /** Online session over (host left, or we were refused): back to the start screen, no Quit hook. */
   endOnline: () => void
   /** Changes the online settings of the game on screen (e.g. which seats the bot covers). */
@@ -177,12 +180,12 @@ export const useGameStore = create<GameStore>()((set, get) => {
       }
     },
 
-    showOnlineGame: (game, online) => {
+    showOnlineGame: (game, online, tutorial = false) => {
       const { game: current } = get()
       if (game === current) return
       if (!current) gameLog('info', `Online game on screen (seat ${online.localSeats.join(', ')})`, game)
       // A new state answers whatever we were doing: start the next turn from scratch.
-      set({ game, online, draft: IDLE, ...(!current && { revealedTo: null, inspected: null, toured: [], tutorial: false }) })
+      set({ game, online, draft: IDLE, ...(!current && { revealedTo: null, inspected: null, toured: [], tutorial }) })
       if (current?.phase === 'playing' && game.phase === 'gameOver') recordWinners(game)
     },
 

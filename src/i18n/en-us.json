@@ -380,6 +380,17 @@
     "photos": {
       "title": "Photo credits",
       "text": "Bird photos are from Wikimedia Commons, used under their Creative Commons licences. Each bird’s name links to its Wikipedia article; the author and licence link to the photo’s page with the full licence."
+    },
+    "online": {
+      "title": "Playing online",
+      "text": "Play with friends on their own phones or computers. Devices connect directly to each other; there is no account and no server of ours in between.",
+      "host": "Host: on the start screen choose “Host an online game” and send your friends the link or the code.",
+      "join": "Join: open the link, or in the installed app go to “Play online”, enter the code and your name.",
+      "seats": "Up to 4 players. Friends get a seat as they join; the host can also add bots or players on the host’s device, then starts the game.",
+      "turns": "Everyone sees only their own hand. While someone else moves, their name is shown with “is thinking…”.",
+      "away": "If a friend drops out, the game waits for them. The host can let the bot play their turns until they’re back, or free their seat for someone else.",
+      "reload": "Reloaded or closed the app? The start screen offers to continue (host) or rejoin (guest) the game.",
+      "network": "Some networks (work, school, some mobile networks) block direct connections between devices. If you can’t connect, try another network."
     }
   },
   "score": {

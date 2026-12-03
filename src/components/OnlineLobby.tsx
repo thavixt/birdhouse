@@ -4,6 +4,7 @@ import type { HostSeat } from '../net/host'
 import { MAX_SEATS } from '../net/host'
 import type { SeatInfo } from '../net/protocol'
 import { formatRoomCode, joinLink } from '../net/roomCode'
+import { loadTutorialEnabled } from '../persistence'
 import { useNetStore } from '../store/netStore'
 import { BUTTON } from '../theme'
 import OnlineScreen from './OnlineScreen'
@@ -149,7 +150,7 @@ export default function OnlineLobby() {
             type="button"
             className={`${BUTTON} flex-1 bg-violet-700 py-2.5 text-base text-white hover:bg-violet-800`}
             disabled={!canStart}
-            onClick={() => start()}
+            onClick={() => start(loadTutorialEnabled())}
           >
             {t('online.start')}
           </button>

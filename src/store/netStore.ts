@@ -16,6 +16,7 @@ import {
   clearJoinedGame,
   loadHostedGame,
   loadJoinedGame,
+  loadTutorialEnabled,
   saveHostedGame,
   saveJoinedGame,
   saveOnlineName,
@@ -116,6 +117,10 @@ function applyGuestAction(action: GameAction) {
 
 const isLocalSeat = (s: HostSeat) => s.kind === 'host' || s.kind === 'local'
 
+/** One line per seat for the debug log, e.g. "Ann (host), Bob (guest, away), – (open)". */
+const describeSeats = (seats: readonly HostSeat[]) =>
+  seats.map((s) => `${s.name || '–'} (${s.kind}${s.kind === 'guest' && s.peerId === null ? ', away' : ''})`).join(', ')
+
 /** Seats are saved and restored without live connections. */
 const disconnected = (seats: readonly HostSeat[]): HostSeat[] => seats.map((s) => (s.kind === 'guest' ? { ...s, peerId: null } : s))
 
@@ -176,6 +181,7 @@ export const useNetStore = create<NetStore>()((set, get) => {
       getGame: () => useGameStore.getState().game,
       apply: applyGuestAction,
       onSeatsChange: (next) => {
+        gameLog('info', `Online: seats · ${describeSeats(next)}`, next)
         set({ hostSeats: [...next] })
         // A player who is back (or a newcomer in a freed seat) takes over from the bot.
         const { botSeats } = get()
@@ -199,13 +205,17 @@ export const useNetStore = create<NetStore>()((set, get) => {
 
   /** Guest: follow the host's game in the game store. */
   const onGuestChange = (state: GuestState) => {
+    const prev = get().guest
+    if (state.status !== prev?.status) gameLog('info', `Online: ${state.status}${state.refused ? ` (${state.refused})` : ''}`, state)
+    if (state.error && state.error !== prev?.error) gameLog('warn', `Online: the host rejected our move (${state.error.key})`, state.error)
     set({ guest: state })
     const games = useGameStore.getState()
     if (state.status === 'refused' || state.status === 'closed' || state.game?.phase === 'gameOver') clearJoinedGame()
     if (state.game && state.you !== null && (state.status === 'playing' || state.status === 'hostLost')) {
       const you = state.you
       const online: OnlineGame = { role: 'guest', localSeats: [you], send: (action) => void guestSession?.sendAction(action), leave: leaveHook }
-      games.showOnlineGame(state.game, online)
+      // The guest's own tutorial switch (start screen); a game joined mid-way has no first turn left.
+      games.showOnlineGame(state.game, online, loadTutorialEnabled())
     } else if ((state.status === 'refused' || state.status === 'closed') && games.online && games.game?.phase === 'playing') {
       // The host ended a running game: back to the join screen, which says so. A finished
       // game stays on its score screen.
@@ -321,6 +331,7 @@ export const useNetStore = create<NetStore>()((set, get) => {
       if (!seat || (seat.kind !== 'guest' && seat.kind !== 'open')) return
       const { botSeats } = get()
       if (on === botSeats.includes(idx)) return
+      gameLog('info', `Online: the bot ${on ? 'plays' : 'stops playing'} seat ${idx + 1} (${seat.name})`)
       setBotSeats(on ? [...botSeats, idx] : botSeats.filter((i) => i !== idx))
     },
 

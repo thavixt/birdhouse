@@ -380,6 +380,17 @@
     "photos": {
       "title": "Fotók forrása",
       "text": "A madárfotók a Wikimedia Commonsról származnak, Creative Commons licenc alapján. A madár neve a Wikipédia-szócikkére mutat, a szerző és a licenc pedig a fotó oldalára, a teljes licenccel."
+    },
+    "online": {
+      "title": "Online játék",
+      "text": "Játssz a barátaiddal a saját telefonjukon vagy gépükön. Az eszközök közvetlenül kapcsolódnak egymáshoz; nincs fiók, és nincs közöttük saját szerverünk.",
+      "host": "Házigazda: a kezdőképernyőn válaszd az „Online játék indítása” lehetőséget, és küldd el a barátaidnak a linket vagy a kódot.",
+      "join": "Csatlakozás: nyisd meg a linket, vagy a telepített alkalmazásban az „Online játék” részben add meg a kódot és a neved.",
+      "seats": "Legfeljebb 4 játékos. A barátok csatlakozáskor kapnak helyet; a házigazda gépet vagy a saját eszközén játszó játékost is hozzáadhat, majd elindítja a játékot.",
+      "turns": "Mindenki csak a saját kezét látja. Amíg más lép, a neve mellett a „gondolkodik…” felirat látszik.",
+      "away": "Ha egy barát lecsatlakozik, a játék vár rá. A házigazda addig a gépre bízhatja a lépéseit, vagy felszabadíthatja a helyét valaki másnak.",
+      "reload": "Újratöltötted vagy bezártad az alkalmazást? A kezdőképernyőn folytathatod (házigazda) vagy visszacsatlakozhatsz (vendég).",
+      "network": "Egyes hálózatok (munkahelyi, iskolai, néhány mobilhálózat) tiltják az eszközök közvetlen kapcsolatát. Ha nem sikerül kapcsolódni, próbálj másik hálózatot."
     }
   },
   "score": {

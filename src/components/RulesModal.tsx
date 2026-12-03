@@ -56,6 +56,15 @@ const POWERS = [
 const POWER_NOTES = ['rules.powers.notes.ownTurn', 'rules.powers.notes.extra', 'rules.powers.notes.skipped'] as const
 const DECK = ['rules.deck.copies', 'rules.deck.refill', 'rules.deck.newRound', 'rules.deck.empty'] as const
 const FINAL_SCORE = ['rules.end.birds', 'rules.end.eggs', 'rules.end.food', 'rules.end.goals'] as const
+const ONLINE = [
+  'rules.online.host',
+  'rules.online.join',
+  'rules.online.seats',
+  'rules.online.turns',
+  'rules.online.away',
+  'rules.online.reload',
+  'rules.online.network',
+] as const
 const TIPS = [
   'rules.tips.engine',
   'rules.tips.powers',
@@ -295,6 +304,11 @@ export default function RulesModal({ onClose }: Props) {
             <p>{t('rules.end.text')}</p>
             <KeyList keys={FINAL_SCORE} />
             <p>{t('rules.end.tie')}</p>
+          </Section>
+
+          <Section title={t('rules.online.title')}>
+            <p>{t('rules.online.text')}</p>
+            <KeyList keys={ONLINE} />
           </Section>
 
           <Section title={t('rules.tips.title')}>

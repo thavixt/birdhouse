@@ -450,9 +450,9 @@ Tiebreak: most leftover food.
 ### Explicitly out of scope for v1
 
 Dice feeder, bonus cards, tucking cards, caching food, nest types, "when played"
-and "between turns" powers, predator powers, bird size stats, animations,
-online multiplayer. (Persistence was originally on this list and has since been added;
-see "Persistence" under Conventions.)
+and "between turns" powers, predator powers, bird size stats, animations.
+(Persistence and online multiplayer were originally on this list and have since been added;
+see "Persistence" under Conventions and `docs/MULTIPLAYER.md`.)
 
 ## Players
 
@@ -503,7 +503,7 @@ see "Persistence" under Conventions.)
 
 ## Backlog — v2 ideas
 
-Persistence is done; everything else here is not started.
+Persistence and online multiplayer are done; everything else here is not started.
 
 > Ideas only, not a spec. Before building one, write it up like the "Milestone 2 spec"
 > (scope, rules, design decisions, tests) and move the rule changes into "Game rules".
@@ -523,7 +523,7 @@ mourning dove is "sirató gerle", not "gyászgerle").
 1. ~~**Persistence**~~ ✅ + ~~**phone layout**~~ ✅ — cheap; fix the most noticeable friction.
 2. **"When played" powers** + **bonus cards** — most strategic depth per effort; the
    engine already suits them.
-3. Later: **dice feeder**, **"between turns" / predator powers**, **online multiplayer** —
+3. Later: **dice feeder**, **"between turns" / predator powers** —
    each reshapes the engine or needs infrastructure.
 
 ### Ideas
@@ -538,7 +538,7 @@ mourning dove is "sirató gerle", not "gyászgerle").
 | **Dice feeder**                       | Medium–large | Replaces the unlimited food supply with a shared, rerollable pool. Changes `gainFood`, its validation and the bot's food choice. |
 | **Nest types, bird size**             | Medium       | Card attributes; only matter once goals or bonus cards use them.                                                                 |
 | **"Between turns" / predator powers** | Large        | Trigger on other players' turns, some with randomness; complicates the one-action-per-turn flow.                                 |
-| **Online multiplayer**                | Large        | Server, rooms and syncing. The deterministic engine helps (sync actions, not states), but it's its own project.                  |
+| **Online multiplayer** ✅           | Medium       | Done peer to peer (Trystero), no server — see `docs/MULTIPLAYER.md`.                                                          |
 
 ## Definition of done (every change)
 
