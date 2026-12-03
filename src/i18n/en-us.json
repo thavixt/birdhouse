@@ -477,6 +477,32 @@
       "open": "Cards",
       "title": "All cards ({{count}})",
       "close": "Close"
+    },
+    "net": {
+      "open": "Net",
+      "title": "Multiplayer debug",
+      "close": "Close",
+      "host": "Host a room",
+      "connecting": "Connecting…",
+      "roleHost": "Host",
+      "roleGuest": "Guest",
+      "leave": "Leave",
+      "copy": "Copy",
+      "copied": "Copied",
+      "openTab": "Open in new tab",
+      "peers_one": "{{count}} peer",
+      "peers_other": "{{count}} peers",
+      "waiting": "Waiting for someone to open the link…",
+      "joinedAfter": "connected after {{seconds}} s",
+      "rtt": "round trip {{ms}} ms",
+      "ping": "Ping",
+      "notePlaceholder": "Test message to everyone",
+      "send": "Send",
+      "messages_one": "{{count}} event",
+      "messages_other": "{{count}} events",
+      "filter": "Filter",
+      "clear": "Clear",
+      "empty": "Nothing yet."
     }
   }
 }

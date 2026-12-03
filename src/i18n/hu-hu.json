@@ -477,6 +477,32 @@
       "open": "Kártyák",
       "title": "Minden kártya ({{count}})",
       "close": "Bezárás"
+    },
+    "net": {
+      "open": "Hálózat",
+      "title": "Többjátékos hibakeresés",
+      "close": "Bezárás",
+      "host": "Szoba létrehozása",
+      "connecting": "Kapcsolódás…",
+      "roleHost": "Házigazda",
+      "roleGuest": "Vendég",
+      "leave": "Kilépés",
+      "copy": "Másolás",
+      "copied": "Másolva",
+      "openTab": "Megnyitás új lapon",
+      "peers_one": "{{count}} társ",
+      "peers_other": "{{count}} társ",
+      "waiting": "Várakozás, hogy valaki megnyissa a linket…",
+      "joinedAfter": "{{seconds}} mp után kapcsolódott",
+      "rtt": "oda-vissza {{ms}} ms",
+      "ping": "Ping",
+      "notePlaceholder": "Tesztüzenet mindenkinek",
+      "send": "Küldés",
+      "messages_one": "{{count}} esemény",
+      "messages_other": "{{count}} esemény",
+      "filter": "Szűrés",
+      "clear": "Törlés",
+      "empty": "Még semmi."
     }
   }
 }

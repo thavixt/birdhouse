@@ -31,9 +31,9 @@ function packageOf(id: string): string | null {
   return first.startsWith('@') ? `${first}/${second}` : first
 }
 
-// The tutorial (react-joyride) is lazy-loaded; keep it and its dependencies out of the
-// vendor file so players who never turn the tutorial on don't download them.
-const LAZY_ONLY = dependencyTree('react-joyride')
+// The tutorial (react-joyride) and online play (trystero) are lazy-loaded; keep them and
+// their dependencies out of the vendor file so players who never use them don't download them.
+const LAZY_ONLY = new Set([...dependencyTree('react-joyride'), ...dependencyTree('trystero')])
 
 // https://vite.dev/config/
 export default defineConfig({

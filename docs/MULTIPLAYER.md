@@ -1,6 +1,6 @@
 # Multiplayer — online play by link
 
-> Status: **planned**. Not started. When built, move the rule and convention changes into
+> Status: **proof of concept done** (step 1 of the plan, see "Proof of concept results"). When built, move the rule and convention changes into
 > `AGENTS.md` (Conventions, Players, Project structure) and mark the backlog row done.
 
 ## Goal
@@ -81,6 +81,7 @@ src/net/
   guest.ts        // guest session logic over a Transport
   transport.ts    // Transport interface + the Trystero adapter (the only file importing trystero)
   roomCode.ts     // random room codes, reading/writing the #join= link
+  netLog.ts       // in-memory record of every connection event, for the message inspector
 src/store/netStore.ts   // zustand store for the session: role, status, seats, lobby
 src/components/DevMultiplayerDebug.tsx  // dev-only message inspector (see "Message inspector")
 ```
@@ -98,18 +99,22 @@ src/components/DevMultiplayerDebug.tsx  // dev-only message inspector (see "Mess
 
 ### Trystero setup
 
+Trystero 0.27 (`src/net/transport.ts`; the plain `trystero` package is the Nostr strategy):
+
 ```ts
-import { joinRoom, selfId } from 'trystero/nostr'
+import { joinRoom } from 'trystero'
 
 const room = joinRoom({ appId: 'birdhouse', password: roomCode }, roomCode)
-const [sendMsg, onMsg] = room.makeAction<NetMessage>('msg')
-room.onPeerJoin((peerId) => …)
-room.onPeerLeave((peerId) => …)
+const channel = room.makeAction<JsonValue>('msg')
+channel.send(data, { target: peerId }) // no target: everyone
+channel.onMessage((data, { peerId }) => …)
+room.onPeerJoin(({ peerId, userId }) => …) // every listener returns an unsubscribe function
+room.onPeerLeave(({ peerId, userId }) => …)
+room.onError((error) => …)
 ```
 
 - `password` encrypts the handshake on the public relays, so the room code in the link is
-  the only secret. Check the current Trystero API when installing; the shape above is the
-  plan, not a verified snippet.
+  the only secret.
 - **Lazy-load it.** Trystero is only imported when hosting or joining
   (`import('./net/transport')`), and kept out of `assets/vendor-*.js` with the same
   exclusion `vite.config.ts` uses for react-joyride. Solo games never download it.
@@ -128,7 +133,9 @@ room.onPeerLeave((peerId) => …)
 
 - Each device has a stable random **device id** in `localStorage` (`birdhouse.deviceId`).
   Trystero's peer ids change on every connection, so the device id is what identifies a
-  returning guest.
+  returning guest. Trystero 0.27 also gives every peer a `userId` from its own identity
+  feature; check during step 2 whether that is stable across reloads and can replace the
+  device id (it would store its key itself, outside `src/persistence.ts`).
 - **Seats** (host side): `Seat = { kind: 'host' | 'local' | 'bot' | 'guest' | 'open'; deviceId?; name }`,
   one per player, in player order. `host` and `local` seats belong to the host device.
 - A guest who joins with a device id the host already knows gets their old seat back.
@@ -229,24 +236,29 @@ It returns a `GameState` with the same shape, so every component renders it unch
 
 ### Message inspector (dev only)
 
-`DevMultiplayerDebug.tsx` shows every message of the session, for debugging. It works like
-the card gallery (`DevCardGallery`): only in `npm run dev`, mounted from `main.tsx` behind
-`import.meta.env.DEV` and lazy-loaded, so production builds don't contain it.
+`DevMultiplayerDebug.tsx` shows every message of the session, for debugging. Like the card
+gallery (`DevCardGallery`) it is mounted from `main.tsx` and lazy-loaded, behind the
+`VITE_MULTIPLAYER_DEBUG` env flag (set it in `.env.development` or `.env.local`, not `.env`,
+which also applies to `npm run build`).
 
-- An "📡 Net" button (top-left, next to "🃏 Cards") opens a panel. The button only shows
-  while hosting or joined.
+- An "📡 Net" button (top-left, next to "🃏 Cards") opens a panel. During the proof of
+  concept the panel also hosts and joins rooms (Host, invite link, Ping, test message), so
+  the button always shows; once the real lobby exists it should only show while hosting
+  or joined, and the PoC controls go.
+- An invite link (`#join=`) opened with the flag on joins straight away and opens the panel.
 - One row per message, newest first: time, direction (sent / received), the other device
   (name and device id), the message tag (`t`), the size in bytes, and the `move` number when
   there is one. Peer joins, leaves and reconnects are rows too.
 - A row expands to its whole payload as formatted JSON, with a Copy button.
-- Filter by tag and by peer, plus Clear.
+- One filter box (matches the summary: direction, peer, tag), plus Clear.
 - On the host, the `state` rows show exactly what each guest received, so you can check
   `viewFor` there (other hands and the deck must be `'?'`).
 - The record comes from the `Transport` wrapper: a dev-only hook sees every message sent
-  and received, so `host.ts` and `guest.ts` don't change. It stays in memory, is never
-  saved, and holds at most the last 500 messages.
-- Being a developer tool, its labels can stay in English like `DevCardGallery`'s, outside
-  `src/i18n/*.json`.
+  and received (`connect(code, onEvent)`), so `host.ts` and `guest.ts` don't change. It is
+  kept in `src/net/netLog.ts` (a small zustand store), in memory only, never saved, and holds
+  at most the last 500 events.
+- Its labels are translated under `dev.net.*`, like `DevCardGallery`'s `dev.cards.*`; the
+  one-line row summaries are developer text and stay untranslated.
 
 ## Tests
 
@@ -264,14 +276,30 @@ the card gallery (`DevCardGallery`): only in `npm run dev`, mounted from `main.t
 - **Manual:** two browsers on one machine; two devices on the same Wi-Fi; one device on mobile
   data; reload host and guest mid-game; phone sleep and wake.
 
+## Proof of concept results
+
+Built: `src/net/roomCode.ts` (codes and links, tested), `src/net/transport.ts` (Trystero
+adapter), `src/net/netLog.ts` and the PoC panel in `DevMultiplayerDebug.tsx`.
+
+Tested 2026-12-03 with two separate Chromium contexts (separate storage, like two devices)
+on one Windows machine, through the public Nostr relays: **6 of 6** connected, the guest
+**1.0–1.6 s** after opening the link (0.7 s after it started joining). Ping round trip
+4–6 ms, the test note arrived. The Trystero chunk is lazy (`transport-*.js`, 54 kB gzipped)
+and not in `vendor-*.js`.
+
+Not yet tested: two real devices, different networks (home Wi-Fi ↔ mobile data), where NAT
+traversal actually matters. Do that by hand before step 3. Dev server note: after installing
+a new dependency, a running `npm run dev` may answer its dynamic imports with 504
+(outdated optimized deps); restart it.
+
 ## Plan
 
-1. **Proof of concept.** Install Trystero; two tabs connect through a `#join=` link and
+1. ✅ **Proof of concept.** Install Trystero; two tabs connect through a `#join=` link and
    exchange a message. Measure how long the Nostr handshake takes and how often it fails. If
    it's poor, try the torrent and MQTT strategies before going further.
 2. **Pure core:** `protocol.ts`, `viewFor`, host and guest session logic with the fake
-   transport, and their tests. Add `DevMultiplayerDebug` here, so the later steps can be
-   debugged with it.
+   transport, and their tests. Point `DevMultiplayerDebug` at the real messages (it already
+   lists everything the transport sends and receives).
 3. **Lobby:** start-screen mode, invite link, Join screen, seats, Start.
 4. **In game:** guest `dispatch`, `turnView` / handoff / bot changes, waiting and sending states.
 5. **Resilience:** disconnect handling, host resume, reconnect on wake, version refusal.
