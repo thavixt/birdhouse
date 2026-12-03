@@ -56,16 +56,16 @@ export default function DevMultiplayerDebug() {
       setConnecting(false)
       return
     }
-    transport.onPeerJoin((peerId, userId) =>
+    transport.onPeerJoin(({ peerId, userId }) =>
       setPeers((list) => [...list.filter((p) => p.peerId !== peerId), { peerId, userId, joinedAfterMs: Date.now() - startedAt }]),
     )
-    transport.onPeerLeave((peerId) => setPeers((list) => list.filter((p) => p.peerId !== peerId)))
-    transport.onMessage((data, from) => {
+    transport.onPeerLeave(({ peerId }) => setPeers((list) => list.filter((p) => p.peerId !== peerId)))
+    transport.onMessage((data, { peerId }) => {
       if (!isPocMessage(data)) return
-      if (data.t === 'ping') transport.send({ t: 'pong', at: data.at }, from)
+      if (data.t === 'ping') transport.send({ t: 'pong', at: data.at }, peerId)
       else if (data.t === 'pong') {
         const rttMs = Date.now() - data.at
-        setPeers((list) => list.map((p) => (p.peerId === from ? { ...p, rttMs } : p)))
+        setPeers((list) => list.map((p) => (p.peerId === peerId ? { ...p, rttMs } : p)))
       }
     })
     setSession({ role, code, transport, startedAt })
@@ -273,9 +273,14 @@ function describe(entry: NetLogEntry): string {
   }
 }
 
+/** The message tag (`t`), plus the move number and action type when the message has them. */
 function tagOf(data: unknown): string {
-  if (typeof data === 'object' && data !== null && 't' in data) return String((data as { t: unknown }).t)
-  return typeof data
+  if (typeof data !== 'object' || data === null || !('t' in data)) return typeof data
+  const msg = data as { t: unknown; move?: unknown; action?: { type?: unknown } }
+  let tag = String(msg.t)
+  if (msg.action?.type) tag += ` ${String(msg.action.type)}`
+  if (typeof msg.move === 'number') tag += ` #${msg.move}`
+  return tag
 }
 
 const KIND_COLOR: Record<NetLogEntry['kind'], string> = {

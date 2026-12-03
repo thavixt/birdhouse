@@ -2,6 +2,7 @@
 import { BIRDS_BY_ID } from './birds'
 import { GOALS_BY_ID } from './goals'
 import { FOODS, HABITATS, type GameState } from './types'
+import { HIDDEN_CARD } from './view'
 
 /** Bump when GameState's shape changes; older saves are then ignored. */
 export const SAVE_VERSION = 2 // 2: GameState.discard
@@ -28,14 +29,17 @@ const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number
 const isCardId = (v: unknown) => typeof v === 'string' && v in BIRDS_BY_ID
 const isArrayOf = (v: unknown, check: (x: unknown) => boolean) => Array.isArray(v) && v.every(check)
 
-function isPlayer(p: unknown): boolean {
+/** A hand or deck entry: a known card id, or (in a player's view) a hidden card. */
+const handCard = (hidden: boolean) => (v: unknown) => isCardId(v) || (hidden && v === HIDDEN_CARD)
+
+function isPlayer(p: unknown, hidden: boolean): boolean {
   if (!isObject(p)) return false
   const { food, board } = p
   return (
     typeof p.id === 'string' &&
     typeof p.name === 'string' &&
     (p.kind === 'human' || p.kind === 'bot') &&
-    isArrayOf(p.hand, isCardId) &&
+    isArrayOf(p.hand, handCard(hidden)) &&
     isObject(food) &&
     FOODS.every((f) => isCount(food[f])) &&
     isObject(board) &&
@@ -46,14 +50,17 @@ function isPlayer(p: unknown): boolean {
   )
 }
 
-/** Structural check: the shape is right and every card/goal id is known. */
-function isGameState(s: unknown): s is GameState {
+/**
+ * Structural check: the shape is right and every card/goal id is known. With `hidden`, hands
+ * and the deck may hold HIDDEN_CARD (a state as one player sees it online, see `viewFor`).
+ */
+export function isGameState(s: unknown, { hidden = false } = {}): s is GameState {
   if (!isObject(s) || !Array.isArray(s.players)) return false
   const n = s.players.length
   return (
     n >= 1 &&
     n <= 4 &&
-    s.players.every(isPlayer) &&
+    s.players.every((p) => isPlayer(p, hidden)) &&
     isCount(s.currentPlayer) &&
     (s.currentPlayer as number) < n &&
     isCount(s.firstPlayer) &&
@@ -61,7 +68,7 @@ function isGameState(s: unknown): s is GameState {
     [1, 2, 3, 4].includes(s.round as number) &&
     isArrayOf(s.turnsLeft, isCount) &&
     (s.turnsLeft as unknown[]).length === n &&
-    isArrayOf(s.deck, isCardId) &&
+    isArrayOf(s.deck, handCard(hidden)) &&
     isArrayOf(s.discard, isCardId) &&
     isArrayOf(s.tray, (c) => c === null || isCardId(c)) &&
     (s.tray as unknown[]).length === 3 &&

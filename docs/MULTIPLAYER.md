@@ -1,6 +1,6 @@
 # Multiplayer — online play by link
 
-> Status: **proof of concept done** (step 1 of the plan, see "Proof of concept results"). When built, move the rule and convention changes into
+> Status: **steps 1–2 done** (proof of concept, pure core). Next: step 3, the lobby.
 > `AGENTS.md` (Conventions, Players, Project structure) and mark the backlog row done.
 
 ## Goal
@@ -74,12 +74,13 @@ the browser. Nothing runs on a server we own: the game stays a static site (and 
 ## Architecture
 
 ```
+src/game/view.ts       // viewFor(state, seat): hides what that seat may not see (pure)
 src/net/
   protocol.ts     // message types, PROTOCOL_VERSION, parse/validate incoming messages (pure)
-  view.ts         // viewFor(state, seatIdx): hides what that seat may not see (pure)
-  host.ts         // host session logic over a Transport (pure-ish, tested with a fake transport)
-  guest.ts        // guest session logic over a Transport
+  host.ts         // host session: seats, hellos, checks + applies guest actions, sends views
+  guest.ts        // guest session: hello, lobby/state from the host, sends actions
   transport.ts    // Transport interface + the Trystero adapter (the only file importing trystero)
+  memoryTransport.ts // in-memory room with the same interface, for tests (queued, flush())
   roomCode.ts     // random room codes, reading/writing the #join= link
   netLog.ts       // in-memory record of every connection event, for the message inspector
 src/store/netStore.ts   // zustand store for the session: role, status, seats, lobby
@@ -87,8 +88,15 @@ src/components/DevMultiplayerDebug.tsx  // dev-only message inspector (see "Mess
 ```
 
 - **`Transport`** is a tiny interface (`send(msg, peerId?)`, `onMessage`, `onPeerJoin`,
-  `onPeerLeave`, `leave`). The Trystero adapter implements it; tests use an in-memory pair.
-  Nothing outside `transport.ts` knows Trystero exists.
+  `onPeerLeave`, `leave`); every handler gets a `PeerRef = { peerId, userId }`. The Trystero
+  adapter implements it; tests use `createMemoryNetwork()`, which queues every delivery
+  until `flush()` and JSON round-trips messages like the real wire. Nothing outside
+  `transport.ts` knows Trystero exists.
+- **Host and guest sessions know nothing about React or storage.** The host session gets
+  `getGame()` and `apply(action) → error | null` (the store's dispatch) and must be told
+  `sync()` after every game change; it sends views only when the game object changed. The
+  guest session hands each new `GuestState` (`status`, `you`, `seats`, `game`, `move`,
+  `pending`, `error`, `refused`) to `onChange`.
 - **The game store stays the single source of truth for the game on screen.** On the host
   nothing changes: `dispatch` runs `reduce` as today, and the net layer subscribes to the
   store and sends each guest `viewFor(next, seat)`. On a guest, `dispatch` sends the action
@@ -131,15 +139,25 @@ room.onError((error) => …)
 
 ### Identity and seats
 
-- Each device has a stable random **device id** in `localStorage` (`birdhouse.deviceId`).
-  Trystero's peer ids change on every connection, so the device id is what identifies a
-  returning guest. Trystero 0.27 also gives every peer a `userId` from its own identity
-  feature; check during step 2 whether that is stable across reloads and can replace the
-  device id (it would store its key itself, outside `src/persistence.ts`).
-- **Seats** (host side): `Seat = { kind: 'host' | 'local' | 'bot' | 'guest' | 'open'; deviceId?; name }`,
-  one per player, in player order. `host` and `local` seats belong to the host device.
-- A guest who joins with a device id the host already knows gets their old seat back.
-  An unknown device takes the first open seat, or is told the game is full.
+- **A device is identified by Trystero's `userId`**, not an id of our own. By default it is a
+  key pair kept in IndexedDB (Trystero stores it itself, outside `src/persistence.ts`) and
+  proven during the handshake: it survives reloads and another peer can't claim it. Peer ids
+  change on every connection. Without IndexedDB (some private windows) it only lasts for the
+  page load, so such a guest can't reclaim their seat after a reload; the host can
+  `release` it for them.
+- Two tabs of the same browser share the `userId`, so they count as **one device**: the
+  newer tab takes over the seat. To test with two guests on one machine, use a private
+  window or a second browser.
+- **Seats** (host side, `HostSeat`): `{ kind: 'host' | 'local' | 'bot' | 'open'; name }` or
+  `{ kind: 'guest'; name; userId; peerId | null }`, one per player, in player order. Seat 0 is
+  the host. `peerId: null` means the guest is disconnected.
+- A device the host already knows gets its old seat back. An unknown device takes the first
+  open seat; otherwise it is refused (`full` in the lobby, `started` during the game).
+- Host controls: `setSeat` / `addSeat` / `removeSeat` (lobby only, never a guest's seat),
+  `kick` (seat opens, the device is refused from then on), `release` (opens a disconnected
+  guest's seat for another device, also mid-game; the newcomer keeps the player's name).
+- Names are fixed once the game starts (they're part of `GameState`). A guest's chosen name
+  is cleaned (`cleanName`: trimmed, at most 24 characters, never empty).
 
 ## Protocol
 
@@ -148,29 +166,40 @@ All messages go through one Trystero action (`'msg'`) and carry a `t` tag.
 ```ts
 const PROTOCOL_VERSION = 1
 
+type SeatInfo = { kind: SeatKind; name: string; connected: boolean }
+
 type GuestMessage =
-  | { t: 'hello'; protocol: number; saveVersion: number; deviceId: string; name: string }
+  | { t: 'hello'; protocol: number; saveVersion: number; name: string }
   | { t: 'action'; action: GameAction; move: number }
   | { t: 'bye' }
 
 type HostMessage =
-  | { t: 'welcome'; seat: number }
+  | { t: 'lobby'; seats: SeatInfo[]; you: number } // before the game; `you` = your seat
+  | { t: 'state'; state: GameState; move: number; seats: SeatInfo[]; you: number } // your view
+  | { t: 'seats'; seats: SeatInfo[] } // during the game: someone left or came back
   | { t: 'refused'; reason: 'full' | 'started' | 'version' | 'kicked' }
-  | { t: 'lobby'; seats: { name: string; kind: Seat['kind'] }[] }
-  | { t: 'state'; state: GameState; move: number; seats: …; you: number }
   | { t: 'rejected'; error: GameMessage }
-  | { t: 'closed' } // host ended the game or left on purpose
+  | { t: 'closed' } // host ended the session
 ```
+
+- **No device id in `hello`:** the host uses the sender's verified `userId`.
+- **Finding the host:** a guest doesn't know which peer is the host, so it sends `hello` to
+  every peer it meets until one answers. Other guests ignore it. From then on it only accepts
+  host messages from that peer; when that peer leaves, the guest shows `hostLost` and greets
+  newcomers again, so a returning host is found the same way.
+- **No `welcome`:** `lobby` and `state` carry `you`. The host sends `lobby` to each guest
+  separately, so after the host removes a seat every guest learns its new index.
 
 - **`move`** counts accepted actions. A guest action carries the `move` it was built on; the
   host rejects actions for an older move, so a double-click or a late message can never
   apply twice.
-- **Host checks for every `action`:** the message is well-formed (validated like
-  `deserializeGame` validates saves: `reduce` assumes well-formed input), the sender's
-  device owns `state.currentPlayer`'s seat, `move` is current, then `reduce`. A rejected
-  move gets a `rejected` message with the engine's error.
-- **Guest checks for every `state`:** shape-validated before it replaces the store's game;
-  a malformed message is logged and ignored.
+- **Host checks for every `action`:** the message is well-formed (`parseGuestMessage` /
+  `isGameAction`: `reduce` assumes well-formed input), the sender holds
+  `state.currentPlayer`'s seat, `move` is current, then `apply` (the engine validates the
+  rules). A rejected move gets `rejected` with the reason: `error.notYourTurn`,
+  `error.staleMove` or the engine's own error. Malformed messages are ignored.
+- **Guest checks for every host message:** `parseHostMessage`; a `state` must pass
+  `isGameState(state, { hidden: true })` (the save validator, allowing `HIDDEN_CARD`).
 - **Version check:** `hello` carries `PROTOCOL_VERSION` and `SAVE_VERSION`. On a mismatch the
   host replies `refused: 'version'` and the guest sees "Update the app and try again"
   (with the PWA, a reload usually fetches the new version).
@@ -178,8 +207,7 @@ type HostMessage =
 
 ## Hidden information — `viewFor(state, seat)`
 
-Pure, in `src/net/view.ts` (or `src/game/view.ts`, since it only knows `GameState`).
-It returns a `GameState` with the same shape, so every component renders it unchanged:
+Pure, in `src/game/view.ts` (it only knows `GameState`). It returns a `GameState` with the same shape, so every component renders it unchanged:
 
 | Field                     | Guest receives                                                    |
 | ------------------------- | ----------------------------------------------------------------- |
@@ -191,8 +219,9 @@ It returns a `GameState` with the same shape, so every component renders it unch
 
 - When `phase === 'gameOver'` the host sends the full state; nothing is hidden any more.
 - The UI already only uses `hand.length` for other players and `deck.length` for the deck,
-  so `HIDDEN_CARD` is never looked up. Bots, scoring and `reduce` only ever run on the
-  host's full state, never on a view.
+  so `HIDDEN_CARD` is never looked up. `reduce` and scoring only ever run on the host's full
+  state. The bot's `chooseAction` also works on a view (it only reads its own hand and the
+  deck's size); the simulated-game test relies on that.
 - The log is already safe: draws are logged as counts, never card ids.
 
 ## Store changes
@@ -247,7 +276,7 @@ which also applies to `npm run build`).
   or joined, and the PoC controls go.
 - An invite link (`#join=`) opened with the flag on joins straight away and opens the panel.
 - One row per message, newest first: time, direction (sent / received), the other device
-  (name and device id), the message tag (`t`), the size in bytes, and the `move` number when
+  (peer and user id), the message tag (`t`), the size in bytes, and the `move` number when
   there is one. Peer joins, leaves and reconnects are rows too.
 - A row expands to its whole payload as formatted JSON, with a Copy button.
 - One filter box (matches the summary: direction, peer, tag), plus Clear.
@@ -266,7 +295,7 @@ which also applies to `npm run build`).
   public fields untouched; `rngState` zeroed; full state at game over; input not mutated.
 - **Protocol parsing:** valid messages pass; malformed, unknown `t`, bad actions and wrong
   versions are rejected.
-- **Host session** (in-memory `Transport`): seat assignment, rejoin by device id, full room,
+- **Host session** (in-memory `Transport`): seat assignment, rejoin by `userId`, full room,
   kicked device refused; actions from the wrong device, for the wrong turn or with an old
   `move` are rejected; a valid action is applied once and every guest gets its own view.
 - **Guest session:** applies `state`, restores the draft on `rejected`, ignores malformed
@@ -292,12 +321,22 @@ traversal actually matters. Do that by hand before step 3. Dev server note: afte
 a new dependency, a running `npm run dev` may answer its dynamic imports with 504
 (outdated optimized deps); restart it.
 
+## Pure core results (step 2)
+
+Built: `src/game/view.ts`, `src/net/protocol.ts`, `host.ts`, `guest.ts`,
+`memoryTransport.ts`, with tests in `src/game/__tests__/view.test.ts` and
+`src/net/__tests__/` (protocol parsing, lobby, turns, rejections, rejoin, kick and release,
+and a full 4-player online game: host, two guests and a bot, which ends with exactly the
+state of the same game played locally). Nothing is wired into the store or the UI yet;
+the debug panel still runs only the proof-of-concept messages, but it logs and summarises
+protocol messages too (tag, action type, `#move`).
+
 ## Plan
 
 1. ✅ **Proof of concept.** Install Trystero; two tabs connect through a `#join=` link and
    exchange a message. Measure how long the Nostr handshake takes and how often it fails. If
    it's poor, try the torrent and MQTT strategies before going further.
-2. **Pure core:** `protocol.ts`, `viewFor`, host and guest session logic with the fake
+2. ✅ **Pure core:** `protocol.ts`, `viewFor`, host and guest session logic with the fake
    transport, and their tests. Point `DevMultiplayerDebug` at the real messages (it already
    lists everything the transport sends and receives).
 3. **Lobby:** start-screen mode, invite link, Join screen, seats, Start.

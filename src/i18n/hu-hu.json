@@ -265,7 +265,9 @@
     "drawCount_other": "Pontosan {{count}} kártyát húzz.",
     "trayTwice": "Minden felcsapott kártyát csak egyszer vehetsz el.",
     "trayEmpty": "Ez a hely üres a felcsapott kártyák között.",
-    "deckShort": "Nincs elég kártya a pakliban."
+    "deckShort": "Nincs elég kártya a pakliban.",
+    "notYourTurn": "Most nem te következel.",
+    "staleMove": "A játék továbblépett, mielőtt a lépésed megérkezett. Próbáld újra."
   },
   "rules": {
     "title": "Játékszabályok",

@@ -265,7 +265,9 @@
     "drawCount_other": "Draw exactly {{count}} cards.",
     "trayTwice": "Each tray card can only be taken once.",
     "trayEmpty": "That tray slot is empty.",
-    "deckShort": "Not enough cards in the deck."
+    "deckShort": "Not enough cards in the deck.",
+    "notYourTurn": "It is not your turn.",
+    "staleMove": "The game moved on before your move arrived. Try again."
   },
   "rules": {
     "title": "How to play",
